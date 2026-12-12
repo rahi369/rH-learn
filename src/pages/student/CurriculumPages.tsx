@@ -1,0 +1,1526 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  BookOpen,
+  CheckCircle2,
+  CheckSquare,
+  FileText,
+  Flag,
+  Landmark,
+  Search,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
+import { StudentLayout } from '../../components/StudentLayout';
+import { AskAiContextPayload, AskAiModal } from '../../components/AskAiModal';
+import { FormattedMathText } from '../../components/FormattedMathText';
+import { ReportIssueModal } from '../../components/ReportIssueModal';
+import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
+import {
+  fetchBoardQuestions,
+  fetchChapters,
+  fetchClasses,
+  fetchLessons,
+  fetchOrInitDailyTask,
+  fetchSubjects,
+  fetchTopics,
+  updateDailyTaskLog,
+} from '../../services/firestoreService';
+import { ALL_CLASS_OPTIONS } from '../../data/schoolCurriculumPack';
+import { loadOfflineStudyPack } from '../../services/offlineSyncService';
+import {
+  academicYearToClassId,
+  getExtrasState,
+  isJuniorClass,
+  matchesStudentClassAndGroup,
+  saveExtrasState,
+} from '../../services/studyExtrasService';
+import {
+  AcademicClass,
+  BoardQuestion,
+  Chapter,
+  EducationBoard,
+  HscGroupId,
+  Lesson,
+  Subject,
+  Topic,
+} from '../../types';
+
+const TEN_YEAR_ARCHIVE = ['2024', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016', '2015'];
+
+export function SubjectsPage() {
+  const { t, lang } = useLanguage();
+  const { profile } = useAuth();
+  const { id: subjectId } = useParams();
+
+  const [loading, setLoading] = useState(true);
+  const [classes, setClasses] = useState<AcademicClass[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [selectedClass, setSelectedClass] = useState<string>('all');
+  const [selectedGroup, setSelectedGroup] = useState<HscGroupId | 'all'>('all');
+  const [showAllYears, setShowAllYears] = useState(false);
+  const initializedFromProfileRef = useRef(false);
+
+  useEffect(() => {
+    if (!initializedFromProfileRef.current && profile) {
+      initializedFromProfileRef.current = true;
+      const clsId = profile.classId || academicYearToClassId(profile.academicYear);
+      setSelectedClass(clsId);
+      setSelectedGroup(isJuniorClass(clsId) ? 'general' : profile.groupId || 'all');
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      try {
+        const [cls, subjs] = await Promise.all([fetchClasses(false), fetchSubjects(false)]);
+        if (!active) return;
+        const pack = subjs.length === 0 ? loadOfflineStudyPack(profile?.classId || 'hsc-1st') : null;
+        setClasses(cls);
+        setSubjects(subjs.length > 0 ? subjs : pack?.subjects || []);
+        if (subjectId) {
+          const chs = await fetchChapters(subjectId, false);
+          if (active) {
+            setChapters(
+              chs.length > 0
+                ? chs
+                : (pack?.chapters || []).filter((c) => c.subjectId === subjectId)
+            );
+          }
+        }
+      } catch (err) {
+        console.error(err);
+        if (active) {
+          const pack = loadOfflineStudyPack(profile?.classId || 'hsc-1st');
+          if (pack) {
+            setSubjects(pack.subjects);
+            if (subjectId) {
+              setChapters(pack.chapters.filter((c) => c.subjectId === subjectId));
+            }
+          }
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [subjectId, profile?.classId]);
+
+  const lockedClassId = profile
+    ? profile.classId || academicYearToClassId(profile.academicYear)
+    : 'all';
+  const lockedGroupId: HscGroupId | 'all' = profile
+    ? isJuniorClass(lockedClassId)
+      ? 'general'
+      : profile.groupId || 'science'
+    : 'all';
+  const effectiveClass = profile ? lockedClassId : selectedClass;
+  const effectiveGroup: HscGroupId | 'all' = profile ? lockedGroupId : selectedGroup;
+
+  if (subjectId) {
+    const activeSubject = subjects.find((s) => s.id === subjectId);
+    const isAllowedSubject =
+      !profile ||
+      !activeSubject ||
+      matchesStudentClassAndGroup(activeSubject, lockedClassId, lockedGroupId, false);
+
+    if (!loading && activeSubject && !isAllowedSubject) {
+      return (
+        <StudentLayout
+          title={t('বিষয় বিবরণ', 'Subject Details')}
+          subtitle={t('শ্রেণি ও বিভাগ সীমাবদ্ধতা', 'Class & Group Scope')}
+        >
+          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-3">
+            <BookOpen className="w-8 h-8 mx-auto text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+            <h2 className="font-display text-lg font-semibold">
+              {t(
+                'এই বিষয়টি আপনার নির্বাচিত শ্রেণি বা বিভাগের অন্তর্ভুক্ত নয়',
+                'This subject belongs to a different class or academic group'
+              )}
+            </h2>
+            <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70 max-w-md mx-auto">
+              {t(
+                `আপনার প্রোফাইল বর্তমানে ${profile?.academicYear || lockedClassId} (${lockedGroupId}) হিসেবে নির্ধারিত।`,
+                `Your active student profile is set to ${profile?.academicYear || lockedClassId} (${lockedGroupId}).`
+              )}
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              <Link
+                to="/subjects"
+                className="px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+              >
+                {t('আমার শ্রেণির বিষয় দেখুন', 'View My Class Subjects')}
+              </Link>
+              <Link
+                to="/profile"
+                className="px-4 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+              >
+                {t('প্রোফাইল দেখুন', 'View Profile')}
+              </Link>
+            </div>
+          </div>
+        </StudentLayout>
+      );
+    }
+
+    return (
+      <StudentLayout
+        title={
+          activeSubject
+            ? lang === 'bn'
+              ? activeSubject.nameBn
+              : activeSubject.nameEn
+            : t('বিষয় বিবরণ', 'Subject Details')
+        }
+        subtitle={
+          activeSubject
+            ? `${t('বিষয় কোড', 'Code')}: ${activeSubject.code} · ${activeSubject.paper || 'Single'}`
+            : undefined
+        }
+      >
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              to="/subjects"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#203A32] dark:text-[#D8B878] hover:underline"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>{t('সব বিষয়ে ফিরুন', 'Back to Subjects')}</span>
+            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                to={`/practice?subject=${subjectId}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold min-h-[38px]"
+              >
+                <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t('MCQ অনুশীলন', 'Practice MCQ')}</span>
+              </Link>
+              <Link
+                to={`/cq?subject=${subjectId}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold min-h-[38px]"
+              >
+                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t('CQ অনুশীলন', 'Practice CQ')}</span>
+              </Link>
+            </div>
+          </div>
+
+          {(() => {
+            const keyStr = `${subjectId} ${activeSubject?.nameEn || ''} ${activeSubject?.nameBn || ''}`.toLowerCase();
+            const isStem =
+              keyStr.includes('physics') ||
+              keyStr.includes('math') ||
+              keyStr.includes('chemistry') ||
+              keyStr.includes('biology') ||
+              keyStr.includes('science') ||
+              keyStr.includes('পদার্থ') ||
+              keyStr.includes('গণিত') ||
+              keyStr.includes('রসায়ন') ||
+              keyStr.includes('জীব');
+            const isIct = keyStr.includes('ict') || keyStr.includes('তথ্য');
+            const isBusiness =
+              keyStr.includes('account') ||
+              keyStr.includes('finance') ||
+              keyStr.includes('business') ||
+              keyStr.includes('production') ||
+              keyStr.includes('economics') ||
+              keyStr.includes('হিসাব') ||
+              keyStr.includes('ফিন্যান্স') ||
+              keyStr.includes('ব্যবসায়') ||
+              keyStr.includes('অর্থনীতি');
+
+            const tools = isStem
+              ? [
+                  { to: '/library', label: t('সূত্র ও ডাইজেস্ট লাইব্রেরি', 'Formula & Digest Library') },
+                  { to: '/toolkit', label: t('STEM সলভার ও ইন্টারেক্টিভ ডায়াগ্রাম', 'STEM Solvers & Diagrams') },
+                  { to: '/ai-assistant', label: t('ধাপে ধাপে AI সমাধান', 'AI Step-by-Step Solver') },
+                ]
+              : isIct
+              ? [
+                  { to: '/toolkit', label: t('সংখ্যা পদ্ধতি রূপান্তরক (BIN/OCT/HEX)', 'ICT Number System Converter') },
+                  { to: '/library', label: t('অধ্যায় নোট ও ফ্লোচার্ট গাইড', 'ICT Notes & Guides') },
+                  { to: '/ai-assistant', label: t('লজিক গেট ও কোড AI টিউটর', 'AI Logic & Code Tutor') },
+                ]
+              : isBusiness
+              ? [
+                  { to: '/toolkit', label: t('হিসাববিজ্ঞান ও TVM ক্যালকুলেটর', 'Accounting & Finance Calculator') },
+                  { to: '/library', label: t('রিভিশন শিট ও সংজ্ঞা লাইব্রেরি', 'Revision Sheets & Notes') },
+                  { to: '/ai-assistant', label: t('জাবেদা ও অঙ্ক AI টিউটর', 'AI Commerce Tutor') },
+                ]
+              : [
+                  { to: '/toolkit', label: t('দ্বিভাষিক শব্দকোষ ও গ্রামার টুলস', 'Glossary & Language Reference') },
+                  { to: '/board-questions', label: t('বোর্ড প্রশ্ন ও CQ রুব্রিক', 'Board Bank & CQ Rubric') },
+                  { to: '/ai-assistant', label: t('রচনা, ব্যাখ্যা ও সারমর্ম AI টিউটর', 'AI Writing & Study Tutor') },
+                ];
+
+            return (
+              <section className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
+                  <Wrench className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t('এই বিষয়ের সহায়ক টুলস:', 'Recommended Subject Tools:')}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {tools.map((item) => (
+                    <Link
+                      key={item.label}
+                      to={item.to}
+                      className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 text-xs font-semibold transition-colors"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            );
+          })()}
+
+          {loading ? (
+            <div className="space-y-3">
+              <div className="h-20 rounded-xl bg-[#FFFFFF] dark:bg-[#17211D] animate-pulse" />
+              <div className="h-20 rounded-xl bg-[#FFFFFF] dark:bg-[#17211D] animate-pulse" />
+            </div>
+          ) : chapters.length === 0 ? (
+            <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-3">
+              <p className="font-display font-semibold">
+                {t('এই বিষয়ের অধ্যায়সমূহ শীঘ্রই যুক্ত হচ্ছে', 'Chapters for this subject are being updated')}
+              </p>
+              <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                {t(
+                  'আপনি এখনই MCQ প্র্যাকটিস, কাস্টম AI পরীক্ষা বা AI টিউটর ব্যবহার করে প্রস্তুতি নিতে পারেন।',
+                  'You can practice MCQs, launch a Custom AI Mock Exam, or ask the AI Tutor right away.'
+                )}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-1">
+                <Link
+                  to={`/practice?subject=${subjectId}`}
+                  className="px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+                >
+                  {t('MCQ অনুশীলন শুরু করুন', 'Start MCQ Practice')}
+                </Link>
+                <Link
+                  to="/custom-exam?mode=ai"
+                  className="px-4 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+                >
+                  {t('AI মক পরীক্ষা তৈরি করুন', 'Create AI Mock Exam')}
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {chapters.map((ch) => (
+                <Link
+                  key={ch.id}
+                  to={`/chapters/${ch.id}`}
+                  className="block rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="text-xs font-mono text-[#315B4D] dark:text-[#D8B878]">
+                        {t(`অধ্যায় ${ch.order}`, `Chapter ${ch.order}`)}
+                      </p>
+                      <h3 className="font-display text-base font-semibold">
+                        {lang === 'bn' ? ch.titleBn : ch.titleEn}
+                      </h3>
+                      {(ch.summaryBn || ch.summaryEn) && (
+                        <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                          {lang === 'bn' ? ch.summaryBn : ch.summaryEn}
+                        </p>
+                      )}
+                    </div>
+                    <ArrowRight className="w-4 h-4 shrink-0 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      </StudentLayout>
+    );
+  }
+
+  const filtered = subjects.filter((s) =>
+    matchesStudentClassAndGroup(
+      s,
+      effectiveClass,
+      effectiveGroup,
+      profile ? false : showAllYears
+    )
+  );
+
+  return (
+    <StudentLayout
+      title={t('বিষয় ও পাঠ্যক্রম', 'Subjects & Curriculum')}
+      subtitle={t(
+        'আপনার শ্রেণি (৬ষ্ঠ–১২শ) ও বিভাগ অনুযায়ী সাজানো NCTB পাঠ্যক্রম',
+        'NCTB Class 6–12 curriculum tailored to your class & academic group'
+      )}
+    >
+      <div className="space-y-6">
+        {profile ? (
+          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs sm:text-sm">
+              <span className="text-[#202824]/65 dark:text-[#F2EFE9]/65 mr-1.5">
+                {t('নির্বাচিত শ্রেণি ও বিভাগ:', 'Active Class & Group:')}
+              </span>
+              <span className="font-semibold text-[#203A32] dark:text-[#D8B878]">
+                {profile.academicYear}
+                {!isJuniorClass(lockedClassId) ? ` · ${lockedGroupId}` : ''}
+              </span>
+              <span className="text-xs text-[#202824]/60 dark:text-[#F2EFE9]/60 ml-2">
+                ({t(`${filtered.length}টি বিষয়`, `${filtered.length} subjects`)})
+              </span>
+            </div>
+            <Link
+              to="/profile"
+              className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+            >
+              {t('প্রোফাইল থেকে শ্রেণি পরিবর্তন', 'Update in Profile')}
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label={t('শ্রেণি নির্বাচন', 'Filter by class')}
+              value={showAllYears ? 'all' : selectedClass}
+              onChange={(e) => {
+                const nextCls = e.target.value;
+                setShowAllYears(nextCls === 'all');
+                setSelectedClass(nextCls);
+                if (isJuniorClass(nextCls)) {
+                  setSelectedGroup('general');
+                } else if (selectedGroup === 'general') {
+                  setSelectedGroup('all');
+                }
+              }}
+              className="px-3.5 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm min-h-[40px]"
+            >
+              <option value="all">{t('সকল শ্রেণি (৬ষ্ঠ–১২শ)', 'All Classes (6–12)')}</option>
+              {(classes.length >= ALL_CLASS_OPTIONS.length ? classes : ALL_CLASS_OPTIONS).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {lang === 'bn' ? c.nameBn : c.nameEn}
+                </option>
+              ))}
+            </select>
+
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
+              {(
+                [
+                  { id: 'all', label: t('সব বিভাগ', 'All') },
+                  { id: 'general', label: t('সাধারণ (৬–৮)', 'General (6–8)') },
+                  { id: 'science', label: t('বিজ্ঞান', 'Science') },
+                  { id: 'humanities', label: t('মানবিক', 'Humanities') },
+                  { id: 'business-studies', label: t('ব্যবসায়', 'Business') },
+                ] as const
+              ).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setSelectedGroup(g.id)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    selectedGroup === g.id
+                      ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
+                      : 'text-[#202824]/70 dark:text-[#F2EFE9]/70'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3].map((k) => (
+              <div key={k} className="h-32 rounded-xl bg-[#FFFFFF] dark:bg-[#17211D] animate-pulse" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-3">
+            <BookOpen className="w-8 h-8 mx-auto text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+            <h2 className="font-display text-lg font-semibold">
+              {t('এই ফিল্টারে কোনো বিষয় পাওয়া যায়নি', 'No Subjects Match This Filter')}
+            </h2>
+            <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70 max-w-md mx-auto">
+              {profile
+                ? t(
+                    'আপনার শ্রেণির জন্য নতুন বিষয়বস্তু যুক্ত হচ্ছে।',
+                    'Subjects for your registered class are loading or being updated.'
+                  )
+                : t(
+                    'শ্রেণি বা বিভাগ ফিল্টার পরিবর্তন করে সব বিষয় দেখতে পারেন অথবা AI টিউটরের সাহায্য নিতে পারেন।',
+                    'Switch the class or group filter to browse all subjects, or start a custom AI session.'
+                  )}
+            </p>
+            {!profile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedClass('all');
+                  setSelectedGroup('all');
+                  setShowAllYears(true);
+                }}
+                className="inline-flex items-center px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+              >
+                {t('সকল বিষয় দেখুন', 'Show All Subjects')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filtered.map((subj) => (
+              <Link
+                key={subj.id}
+                to={`/subjects/${subj.id}`}
+                className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 transition-colors flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2">
+                  <p className="text-xs text-[#315B4D] dark:text-[#D8B878]">
+                    {t(`কোড ${subj.code}`, `Code ${subj.code}`)} ·{' '}
+                    {subj.isCompulsory
+                      ? t('আবশ্যিক', 'Compulsory')
+                      : subj.isOptional
+                      ? t('ঐচ্ছিক', 'Optional')
+                      : t('বিভাগীয়', 'Group')}
+                  </p>
+                  <h3 className="font-display text-base font-semibold">
+                    {lang === 'bn' ? subj.nameBn : subj.nameEn}
+                  </h3>
+                </div>
+                <div className="flex items-center justify-between pt-3 border-t border-[#202824]/10 dark:border-white/10 text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">
+                  <span>{t(`${subj.chapterCount} অধ্যায়`, `${subj.chapterCount} chapters`)}</span>
+                  <span className="font-semibold text-[#203A32] dark:text-[#D8B878]">
+                    {t('অধ্যায় দেখুন', 'Open')}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </StudentLayout>
+  );
+}
+
+export function ChaptersPage() {
+  const { t, lang } = useLanguage();
+  const { firebaseUser, profile } = useAuth();
+  const { id: chapterId } = useParams();
+  const [chapter, setChapter] = useState<Chapter | null>(null);
+  const [chapterSubject, setChapterSubject] = useState<Subject | null>(null);
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [completedLessonIds, setCompletedLessonIds] = useState<string[]>([]);
+  const [chapterDone, setChapterDone] = useState(false);
+  const [expandedLessonId, setExpandedLessonId] = useState<string | null>(null);
+  const [askAiPayload, setAskAiPayload] = useState<AskAiContextPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!chapterId) return;
+    let active = true;
+    const extras = getExtrasState(firebaseUser?.uid);
+    setChapterDone(extras.completedChapterIds.includes(chapterId));
+
+    async function load() {
+      setLoading(true);
+      try {
+        const [allChapters, allSubjs, topicList, lessonList] = await Promise.all([
+          fetchChapters(undefined, false),
+          fetchSubjects(false),
+          fetchTopics(chapterId, false),
+          fetchLessons(chapterId, false),
+        ]);
+        if (!active) return;
+        const offlinePack =
+          allChapters.length === 0 || lessonList.length === 0
+            ? loadOfflineStudyPack(profile?.classId || 'hsc-1st') || loadOfflineStudyPack('class-10')
+            : null;
+        const foundCh =
+          allChapters.find((c) => c.id === chapterId) ||
+          offlinePack?.chapters.find((c) => c.id === chapterId) ||
+          null;
+        const resolvedSubj = foundCh
+          ? allSubjs.find((s) => s.id === foundCh.subjectId) ||
+            offlinePack?.subjects.find((s) => s.id === foundCh.subjectId) ||
+            null
+          : null;
+        const resolvedLessons =
+          lessonList.length > 0
+            ? lessonList
+            : (offlinePack?.lessons || []).filter((l) => l.chapterId === chapterId);
+        setChapter(foundCh);
+        setChapterSubject(resolvedSubj);
+        setTopics(topicList);
+        setLessons(resolvedLessons);
+        if (resolvedLessons.length > 0) {
+          setExpandedLessonId(resolvedLessons[0].id);
+        }
+        if (firebaseUser) {
+          const task = await fetchOrInitDailyTask(firebaseUser.uid);
+          if (active) setCompletedLessonIds(task.completedLessonIds || []);
+        }
+      } catch (err) {
+        console.error(err);
+        if (active) {
+          const offlinePack = loadOfflineStudyPack(profile?.classId || 'hsc-1st') || loadOfflineStudyPack('class-10');
+          if (offlinePack) {
+            const foundCh = offlinePack.chapters.find((c) => c.id === chapterId) || null;
+            setChapter(foundCh);
+            setChapterSubject(
+              foundCh ? offlinePack.subjects.find((s) => s.id === foundCh.subjectId) || null : null
+            );
+            setLessons(offlinePack.lessons.filter((l) => l.chapterId === chapterId));
+          }
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [chapterId, firebaseUser, profile?.classId]);
+
+  const handleToggleChapterDone = () => {
+    if (!chapterId) return;
+    const extras = getExtrasState(firebaseUser?.uid);
+    const exists = extras.completedChapterIds.includes(chapterId);
+    const nextIds = exists
+      ? extras.completedChapterIds.filter((id) => id !== chapterId)
+      : [...extras.completedChapterIds, chapterId];
+    saveExtrasState(firebaseUser?.uid, {
+      ...extras,
+      completedChapterIds: nextIds,
+      studyCoins: exists ? extras.studyCoins : extras.studyCoins + 10,
+      skillPoints: exists ? extras.skillPoints : extras.skillPoints + 20,
+    });
+    setChapterDone(!exists);
+  };
+
+  const handleToggleLessonComplete = async (lessonId: string) => {
+    if (!firebaseUser) return;
+    const isCompleted = completedLessonIds.includes(lessonId);
+    const nextIds = isCompleted
+      ? completedLessonIds.filter((id) => id !== lessonId)
+      : [...completedLessonIds, lessonId];
+    setCompletedLessonIds(nextIds);
+    try {
+      await updateDailyTaskLog(firebaseUser.uid, {
+        completedLessonIds: nextIds,
+        lessonDone: nextIds.length,
+      });
+    } catch (err) {
+      console.error('Failed to sync lesson completion:', err);
+    }
+  };
+
+  const lockedClassId = profile
+    ? profile.classId || academicYearToClassId(profile.academicYear)
+    : 'all';
+  const lockedGroupId: HscGroupId | 'all' = profile
+    ? isJuniorClass(lockedClassId)
+      ? 'general'
+      : profile.groupId || 'science'
+    : 'all';
+  const isChapterAllowed =
+    !profile ||
+    !chapterSubject ||
+    matchesStudentClassAndGroup(chapterSubject, lockedClassId, lockedGroupId, false);
+
+  if (!loading && chapterSubject && !isChapterAllowed) {
+    return (
+      <StudentLayout
+        title={t('অধ্যায় বিবরণ', 'Chapter Overview')}
+        subtitle={t('শ্রেণি ও বিভাগ সীমাবদ্ধতা', 'Class & Group Scope')}
+      >
+        <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-3">
+          <BookOpen className="w-8 h-8 mx-auto text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+          <h2 className="font-display text-lg font-semibold">
+            {t(
+              'এই অধ্যায়টি আপনার নির্বাচিত শ্রেণি বা বিভাগের নয়',
+              'This chapter belongs to another class or academic group'
+            )}
+          </h2>
+          <Link
+            to="/subjects"
+            className="inline-flex items-center px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+          >
+            {t('আমার শ্রেণির বিষয়ে ফিরুন', 'Return to My Class Subjects')}
+          </Link>
+        </div>
+      </StudentLayout>
+    );
+  }
+
+  return (
+    <StudentLayout
+      title={
+        chapter
+          ? lang === 'bn'
+            ? chapter.titleBn
+            : chapter.titleEn
+          : t('অধ্যায় বিবরণ', 'Chapter Overview')
+      }
+    >
+      <div className="space-y-6">
+        {chapter && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              to={`/subjects/${chapter.subjectId}`}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#203A32] dark:text-[#D8B878] hover:underline"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>{t('বিষয়ে ফিরুন', 'Back to Subject')}</span>
+            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleToggleChapterDone}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[38px] transition-colors ${
+                  chapterDone
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'border-[#202824]/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{chapterDone ? t('অধ্যায় সম্পন্ন', 'Chapter Completed') : t('অধ্যায় সম্পন্ন করুন', 'Mark Chapter Done')}</span>
+              </button>
+              <Link
+                to={`/practice?subject=${chapter.subjectId}&chapter=${chapter.id}`}
+                className="px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold min-h-[38px] inline-flex items-center"
+              >
+                {t('এই অধ্যায়ের MCQ অনুশীলন', 'Practice Chapter MCQs')}
+              </Link>
+              <Link
+                to={`/cq?subject=${chapter.subjectId}&chapter=${chapter.id}`}
+                className="px-4 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold min-h-[38px] inline-flex items-center"
+              >
+                {t('CQ অনুশীলন', 'Practice CQ')}
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Structured Chapter Lessons */}
+        <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-base font-semibold">
+              {t('অধ্যায়ভিত্তিক লেসন ও মূল ধারণা', 'Structured Chapter Lessons')}
+            </h2>
+            <span className="text-xs font-mono text-[#315B4D] dark:text-[#D8B878]">
+              {t(`${lessons.length}টি লেসন`, `${lessons.length} lessons`)}
+            </span>
+          </div>
+
+          {(() => {
+            const keyStr = `${subjectId} ${activeSubject?.nameEn || ''} ${activeSubject?.nameBn || ''}`.toLowerCase();
+            const isStem =
+              keyStr.includes('physics') ||
+              keyStr.includes('math') ||
+              keyStr.includes('chemistry') ||
+              keyStr.includes('biology') ||
+              keyStr.includes('science') ||
+              keyStr.includes('পদার্থ') ||
+              keyStr.includes('গণিত') ||
+              keyStr.includes('রসায়ন') ||
+              keyStr.includes('জীব');
+            const isIct = keyStr.includes('ict') || keyStr.includes('তথ্য');
+            const isBusiness =
+              keyStr.includes('account') ||
+              keyStr.includes('finance') ||
+              keyStr.includes('business') ||
+              keyStr.includes('production') ||
+              keyStr.includes('economics') ||
+              keyStr.includes('হিসাব') ||
+              keyStr.includes('ফিন্যান্স') ||
+              keyStr.includes('ব্যবসায়') ||
+              keyStr.includes('অর্থনীতি');
+
+            const tools = isStem
+              ? [
+                  { to: '/library', label: t('সূত্র ও ডাইজেস্ট লাইব্রেরি', 'Formula & Digest Library') },
+                  { to: '/toolkit', label: t('STEM সলভার ও ইন্টারেক্টিভ ডায়াগ্রাম', 'STEM Solvers & Diagrams') },
+                  { to: '/ai-assistant', label: t('ধাপে ধাপে AI সমাধান', 'AI Step-by-Step Solver') },
+                ]
+              : isIct
+              ? [
+                  { to: '/toolkit', label: t('সংখ্যা পদ্ধতি রূপান্তরক (BIN/OCT/HEX)', 'ICT Number System Converter') },
+                  { to: '/library', label: t('অধ্যায় নোট ও ফ্লোচার্ট গাইড', 'ICT Notes & Guides') },
+                  { to: '/ai-assistant', label: t('লজিক গেট ও কোড AI টিউটর', 'AI Logic & Code Tutor') },
+                ]
+              : isBusiness
+              ? [
+                  { to: '/toolkit', label: t('হিসাববিজ্ঞান ও TVM ক্যালকুলেটর', 'Accounting & Finance Calculator') },
+                  { to: '/library', label: t('রিভিশন শিট ও সংজ্ঞা লাইব্রেরি', 'Revision Sheets & Notes') },
+                  { to: '/ai-assistant', label: t('জাবেদা ও অঙ্ক AI টিউটর', 'AI Commerce Tutor') },
+                ]
+              : [
+                  { to: '/toolkit', label: t('দ্বিভাষিক শব্দকোষ ও গ্রামার টুলস', 'Glossary & Language Reference') },
+                  { to: '/board-questions', label: t('বোর্ড প্রশ্ন ও CQ রুব্রিক', 'Board Bank & CQ Rubric') },
+                  { to: '/ai-assistant', label: t('রচনা, ব্যাখ্যা ও সারমর্ম AI টিউটর', 'AI Writing & Study Tutor') },
+                ];
+
+            return (
+              <section className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
+                  <Wrench className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t('এই বিষয়ের সহায়ক টুলস:', 'Recommended Subject Tools:')}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {tools.map((item) => (
+                    <Link
+                      key={item.label}
+                      to={item.to}
+                      className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 text-xs font-semibold transition-colors"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            );
+          })()}
+
+          {loading ? (
+            <div className="h-24 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] animate-pulse" />
+          ) : lessons.length === 0 ? (
+            <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
+              {t(
+                'এই অধ্যায়ে এখনো স্ট্রাকচার্ড লেসন যুক্ত করা হয়নি। নিচে টপিক ও MCQ/CQ অনুশীলন ব্যবহার করুন।',
+                'No structured lessons added for this chapter yet. Practice MCQs/CQs or explore topics below.'
+              )}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {lessons.map((lesson) => {
+                const isExpanded = expandedLessonId === lesson.id;
+                const isDone = completedLessonIds.includes(lesson.id);
+                return (
+                  <article
+                    key={lesson.id}
+                    className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/60 dark:bg-[#101714]/60 overflow-hidden"
+                  >
+                    <div className="p-4 flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedLessonId(isExpanded ? null : lesson.id)}
+                        className="text-left flex-1 min-w-[200px]"
+                      >
+                        <p className="text-xs font-mono text-[#315B4D] dark:text-[#D8B878]">
+                          {t(`লেসন ${lesson.order}`, `Lesson ${lesson.order}`)}
+                        </p>
+                        <h3 className="font-display text-base font-semibold text-[#202824] dark:text-white">
+                          {lang === 'bn' ? lesson.titleBn : lesson.titleEn}
+                        </h3>
+                      </button>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {firebaseUser && (
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleLessonComplete(lesson.id)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold min-h-[36px] border transition-colors ${
+                              isDone
+                                ? 'bg-emerald-700 text-white border-emerald-700'
+                                : 'border-[#202824]/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5'
+                            }`}
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{isDone ? t('সম্পন্ন', 'Completed') : t('সম্পন্ন চিহ্নিত করুন', 'Mark Complete')}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedLessonId(isExpanded ? null : lesson.id)}
+                          className="px-3 py-1.5 rounded-lg bg-[#203A32] dark:bg-[#D8B878] text-white dark:text-[#101714] text-xs font-semibold min-h-[36px]"
+                        >
+                          {isExpanded ? t('সংক্ষিপ্ত করুন', 'Hide') : t('পড়ুন', 'Read')}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="px-4 pb-5 pt-2 border-t border-[#202824]/10 dark:border-white/10 space-y-4">
+                        <FormattedMathText
+                          text={lesson.contentMarkdown}
+                          enableSpeech
+                          className="text-[#202824]/90 dark:text-[#F2EFE9]/90"
+                        />
+
+                        {lesson.keyPoints.length > 0 && (
+                          <div className="rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#203A32]/15 dark:border-[#D8B878]/25 p-4 space-y-2">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-[#315B4D] dark:text-[#D8B878]">
+                              {t('মনে রাখার মূল পয়েন্ট', 'Key Takeaways')}
+                            </p>
+                            <ul className="space-y-1.5 list-disc list-inside text-sm">
+                              {lesson.keyPoints.map((kp, idx) => (
+                                <li key={idx}>{kp}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAskAiPayload({
+                                questionText: `${lesson.titleBn}\n\n${lesson.contentMarkdown.slice(0, 1200)}`,
+                                subject: chapter ? chapter.titleEn : lesson.subjectId,
+                                contextType: 'lesson',
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{t('এই লেসন নিয়ে AI-কে জিজ্ঞাসা করুন', 'Ask AI about this lesson')}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-4">
+          <h2 className="font-display text-base font-semibold">
+            {t('অধ্যায়ের টপিকসমূহ', 'Chapter Topics')}
+          </h2>
+          {loading ? (
+            <p className="text-sm text-[#202824]/60 dark:text-[#F2EFE9]/60">
+              {t('লোড হচ্ছে...', 'Loading...')}
+            </p>
+          ) : topics.length === 0 ? (
+            <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
+              {t(
+                'এই অধ্যায়ে এখনো আলাদা টপিক যুক্ত করা হয়নি। সরাসরি MCQ বা CQ অনুশীলন শুরু করতে পারেন।',
+                'No individual topics listed yet. You can start MCQ or CQ practice directly.'
+              )}
+            </p>
+          ) : (
+            <ol className="space-y-2 list-decimal list-inside text-sm">
+              {topics.map((tp) => (
+                <li key={tp.id} className="py-1.5 border-b last:border-b-0 border-[#202824]/10 dark:border-white/10">
+                  {lang === 'bn' ? tp.titleBn : tp.titleEn}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </div>
+      <AskAiModal payload={askAiPayload} onClose={() => setAskAiPayload(null)} />
+    </StudentLayout>
+  );
+}
+
+export function BoardQuestionsPage() {
+  const { t, lang } = useLanguage();
+  const { firebaseUser, profile } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [questions, setQuestions] = useState<BoardQuestion[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjectChapters, setSubjectChapters] = useState<Chapter[]>([]);
+  const [boardFilter, setBoardFilter] = useState<string>('all');
+  const [yearFilter, setYearFilter] = useState<string>('all');
+  const [classFilter, setClassFilter] = useState<string>('all');
+  const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [paperFilter, setPaperFilter] = useState<'all' | '1st Paper' | '2nd Paper'>('all');
+  const [subjectFilter, setSubjectFilter] = useState<string>('all');
+  const [chapterFilter, setChapterFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'mcq' | 'cq'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [bookmarkedBoardIds, setBookmarkedBoardIds] = useState<string[]>(() =>
+    getExtrasState(firebaseUser?.uid).bookmarkedBoardIds
+  );
+  const [askAiPayload, setAskAiPayload] = useState<AskAiContextPayload | null>(null);
+  const [reportTarget, setReportTarget] = useState<BoardQuestion | null>(null);
+  const initializedFromProfileRef = useRef(false);
+
+  const boards: EducationBoard[] = [
+    'Dhaka', 'Rajshahi', 'Cumilla', 'Jashore', 'Chattogram',
+    'Barishal', 'Sylhet', 'Dinajpur', 'Mymensingh', 'Madrasah', 'Technical',
+  ];
+
+  useEffect(() => {
+    setBookmarkedBoardIds(getExtrasState(firebaseUser?.uid).bookmarkedBoardIds);
+  }, [firebaseUser?.uid]);
+
+  useEffect(() => {
+    if (!initializedFromProfileRef.current && profile) {
+      initializedFromProfileRef.current = true;
+      const clsId = profile.classId || academicYearToClassId(profile.academicYear);
+      setClassFilter(clsId);
+      setGroupFilter(isJuniorClass(clsId) ? 'general' : profile.groupId || 'all');
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      try {
+        const [bq, subjs] = await Promise.all([
+          fetchBoardQuestions(false),
+          fetchSubjects(false),
+        ]);
+        if (!active) return;
+        setQuestions(bq);
+        setSubjects(subjs);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const subjectMap = useMemo(() => {
+    const map = new Map<string, Subject>();
+    subjects.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [subjects]);
+
+  const lockedClassId = profile
+    ? profile.classId || academicYearToClassId(profile.academicYear)
+    : classFilter;
+  const lockedGroupId: HscGroupId | 'all' = profile
+    ? isJuniorClass(lockedClassId)
+      ? 'general'
+      : profile.groupId || 'science'
+    : (groupFilter as HscGroupId | 'all');
+
+  const activeClassFilter = profile ? lockedClassId : classFilter;
+  const activeGroupFilter = profile ? lockedGroupId : groupFilter;
+
+  useEffect(() => {
+    setChapterFilter('all');
+    if (subjectFilter === 'all') {
+      setSubjectChapters([]);
+      return;
+    }
+    let active = true;
+    fetchChapters(subjectFilter, false)
+      .then((chList) => {
+        if (active) setSubjectChapters(chList);
+      })
+      .catch(() => {
+        if (active) setSubjectChapters([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [subjectFilter]);
+
+  const visibleSubjects = useMemo(
+    () =>
+      subjects.filter((s) => {
+        if (
+          !matchesStudentClassAndGroup(
+            s,
+            activeClassFilter,
+            activeGroupFilter === 'all' ? 'all' : (activeGroupFilter as HscGroupId),
+            !profile && activeClassFilter === 'all'
+          )
+        ) {
+          return false;
+        }
+        if (paperFilter !== 'all' && s.paper !== paperFilter) {
+          return false;
+        }
+        return true;
+      }),
+    [subjects, activeClassFilter, activeGroupFilter, profile, paperFilter]
+  );
+
+  const visibleSubjectIdSet = useMemo(
+    () => new Set(visibleSubjects.map((s) => s.id)),
+    [visibleSubjects]
+  );
+
+  useEffect(() => {
+    if (subjectFilter !== 'all' && !visibleSubjectIdSet.has(subjectFilter)) {
+      setSubjectFilter('all');
+    }
+  }, [subjectFilter, visibleSubjectIdSet]);
+
+  const years = useMemo(() => {
+    const dynamic = Array.from(new Set(questions.map((q) => String(q.year))));
+    return Array.from(new Set([...TEN_YEAR_ARCHIVE, ...dynamic])).sort((a, b) => Number(b) - Number(a));
+  }, [questions]);
+
+  const filtered = questions.filter((q) => {
+    if (boardFilter !== 'all' && q.board !== boardFilter) return false;
+    if (yearFilter !== 'all' && String(q.year) !== yearFilter) return false;
+    if (activeGroupFilter !== 'all' && q.groupId !== activeGroupFilter) return false;
+    if (activeClassFilter !== 'all' || profile || paperFilter !== 'all') {
+      if (!visibleSubjectIdSet.has(q.subjectId)) return false;
+    }
+    if (subjectFilter !== 'all' && q.subjectId !== subjectFilter) return false;
+    if (chapterFilter !== 'all' && q.chapterId && q.chapterId !== chapterFilter) return false;
+    if (typeFilter !== 'all' && q.questionType !== typeFilter) return false;
+    const kw = searchQuery.trim().toLowerCase();
+    if (kw) {
+      const hay = `${q.content} ${q.source} ${q.board} ${q.year}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+
+  const handleToggleBoardBookmark = (qId: string) => {
+    const extras = getExtrasState(firebaseUser?.uid);
+    const exists = extras.bookmarkedBoardIds.includes(qId);
+    const nextIds = exists
+      ? extras.bookmarkedBoardIds.filter((id) => id !== qId)
+      : [...extras.bookmarkedBoardIds, qId];
+    saveExtrasState(firebaseUser?.uid, { ...extras, bookmarkedBoardIds: nextIds });
+    setBookmarkedBoardIds(nextIds);
+  };
+
+  return (
+    <StudentLayout
+      title={t('১০ বছরের বোর্ড প্রশ্ন আর্কাইভ (২০১৫–২০২৪)', '10-Year Board Question Archive (2015–2024)')}
+      subtitle={t(
+        'আপনার শ্রেণি ও বিভাগ অনুযায়ী বিষয় নির্বাচন করে MCQ ও CQ বোর্ড প্রশ্ন আলাদাভাবে অনুশীলন করুন',
+        'Select a subject in your class & group, then switch cleanly between MCQ and CQ board questions'
+      )}
+    >
+      <div className="space-y-5">
+        {profile && (
+          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs sm:text-sm">
+              <span className="text-[#202824]/65 dark:text-[#F2EFE9]/65 mr-1.5">
+                {t('শ্রেণি ও বিভাগ:', 'Class & Group:')}
+              </span>
+              <span className="font-semibold text-[#203A32] dark:text-[#D8B878]">
+                {profile.academicYear}
+                {!isJuniorClass(lockedClassId) ? ` · ${lockedGroupId}` : ''}
+              </span>
+            </div>
+            <Link
+              to="/profile"
+              className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+            >
+              {t('প্রোফাইল দেখুন', 'Profile Settings')}
+            </Link>
+          </div>
+        )}
+
+        {isJuniorClass(activeClassFilter) && (
+          <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#203A32]/5 dark:bg-[#D8B878]/10 p-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-[#202824]/85 dark:text-[#F2EFE9]/85">
+              {t(
+                'বাংলাদেশ শিক্ষা বোর্ডের পাবলিক SSC ও HSC বোর্ড পরীক্ষা ৯ম–১২শ শ্রেণির জন্য। আপনার শ্রেণির (৬ষ্ঠ–৮ম) অধ্যায়ভিত্তিক MCQ ও CQ নিচের বাটন থেকে অনুশীলন করুন।',
+                'Public NCTB Board Exams begin at SSC (Class 9–10) and HSC (Class 11–12). Practice your Class 6–8 chapter MCQs and CQs below.'
+              )}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/practice"
+                className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+              >
+                {t('MCQ অনুশীলন', 'Practice MCQs')}
+              </Link>
+              <Link
+                to="/cq"
+                className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+              >
+                {t('CQ অনুশীলন', 'Practice CQs')}
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Subject-First Picker Grid */}
+        {visibleSubjects.length > 0 && (
+          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
+                {t('১ম ধাপ: বিষয় নির্বাচন করুন', 'Step 1: Choose Subject')}
+              </p>
+              <span className="text-xs font-mono text-[#202824]/60 dark:text-[#F2EFE9]/60">
+                {t(`${visibleSubjects.length}টি বিষয়`, `${visibleSubjects.length} subjects`)}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSubjectFilter('all')}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                  subjectFilter === 'all'
+                    ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                    : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/10 dark:border-white/10 hover:border-[#203A32]/40'
+                }`}
+              >
+                {t('আমার সব বিষয়', 'All My Subjects')}
+              </button>
+              {visibleSubjects.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setSubjectFilter(s.id)}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors text-left ${
+                    subjectFilter === s.id
+                      ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                      : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/10 dark:border-white/10 hover:border-[#203A32]/40'
+                  }`}
+                >
+                  {lang === 'bn' ? s.nameBn : s.nameEn}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${profile ? 'lg:grid-cols-4' : 'lg:grid-cols-6'} gap-3`}>
+          {!profile && (
+            <>
+              <select
+                value={classFilter}
+                onChange={(e) => {
+                  setClassFilter(e.target.value);
+                  setSubjectFilter('all');
+                }}
+                aria-label={t('শ্রেণি নির্বাচন', 'Class Level')}
+                className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+              >
+                <option value="all">{t('সকল বোর্ড শ্রেণি (SSC ও HSC)', 'All Board Classes (SSC & HSC)')}</option>
+                {ALL_CLASS_OPTIONS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {lang === 'bn' ? c.nameBn : c.nameEn}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={groupFilter}
+                onChange={(e) => {
+                  setGroupFilter(e.target.value);
+                  setSubjectFilter('all');
+                }}
+                aria-label={t('বিভাগ', 'Group')}
+                className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+              >
+                <option value="all">{t('সকল বিভাগ', 'All Groups')}</option>
+                <option value="general">{t('সাধারণ (৬ষ্ঠ–৮ম)', 'General (6–8)')}</option>
+                <option value="science">{t('বিজ্ঞান', 'Science')}</option>
+                <option value="humanities">{t('মানবিক', 'Humanities')}</option>
+                <option value="business-studies">{t('ব্যবসায় শিক্ষা', 'Business Studies')}</option>
+              </select>
+            </>
+          )}
+
+          <select
+            value={paperFilter}
+            onChange={(e) => {
+              setPaperFilter(e.target.value as 'all' | '1st Paper' | '2nd Paper');
+              setSubjectFilter('all');
+            }}
+            aria-label={t('পত্র', 'Paper')}
+            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+          >
+            <option value="all">{t('সকল পত্র (১ম/২য়/একক)', 'All Papers')}</option>
+            <option value="1st Paper">{t('১ম পত্র (1st Paper)', '1st Paper')}</option>
+            <option value="2nd Paper">{t('২য় পত্র (2nd Paper)', '2nd Paper')}</option>
+          </select>
+
+          <select
+            value={boardFilter}
+            onChange={(e) => setBoardFilter(e.target.value)}
+            aria-label={t('বোর্ড', 'Board')}
+            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+          >
+            <option value="all">{t('সকল বোর্ড', 'All Boards')}</option>
+            {boards.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
+          </select>
+
+          <select
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            aria-label={t('সাল', 'Year')}
+            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+          >
+            <option value="all">{t('সকল সাল (২০১৫–২০২৪)', 'All Years (2015–2024)')}</option>
+            {years.map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+
+          <select
+            value={subjectFilter}
+            onChange={(e) => setSubjectFilter(e.target.value)}
+            aria-label={t('বিষয়', 'Subject')}
+            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+          >
+            <option value="all">{t('আমার সব বিষয়', 'All My Subjects')}</option>
+            {visibleSubjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {lang === 'bn' ? s.nameBn : s.nameEn}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {subjectFilter !== 'all' && subjectChapters.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="board-chapter-select" className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
+              {t('অধ্যায় অনুযায়ী ফিল্টার:', 'Filter by Chapter:')}
+            </label>
+            <select
+              id="board-chapter-select"
+              value={chapterFilter}
+              onChange={(e) => setChapterFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm min-w-[220px]"
+            >
+              <option value="all">{t('সকল অধ্যায়', 'All Chapters')}</option>
+              {subjectChapters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.order}. {lang === 'bn' ? c.titleBn : c.titleEn}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* 10-Year Quick Chips */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setYearFilter('all')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors whitespace-nowrap ${
+              yearFilter === 'all'
+                ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10'
+            }`}
+          >
+            {t('সব সাল', 'All')}
+          </button>
+          {years.map((y) => (
+            <button
+              key={y}
+              type="button"
+              onClick={() => setYearFilter(y)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors whitespace-nowrap ${
+                yearFilter === y
+                  ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                  : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10 text-[#202824]/75 dark:text-[#F2EFE9]/75'
+              }`}
+            >
+              {y}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
+            {(
+              [
+                { id: 'all', label: t('MCQ + CQ সব', 'All (MCQ + CQ)') },
+                { id: 'mcq', label: t('MCQ (বহুনির্বাচনি)', 'MCQ Only') },
+                { id: 'cq', label: t('CQ (সৃজনশীল)', 'CQ Only') },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setTypeFilter(tab.id)}
+                className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  typeFilter === tab.id
+                    ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
+                    : 'text-[#202824]/70 dark:text-[#F2EFE9]/70'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3 flex-1 min-w-[220px] max-w-md justify-end">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#202824]/45 dark:text-[#F2EFE9]/45" aria-hidden="true" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('প্রশ্ন, বোর্ড বা সাল খুঁজুন...', 'Search board questions or years...')}
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+              />
+            </div>
+            <span className="font-mono text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65 whitespace-nowrap">
+              {t(`${filtered.length}টি`, `${filtered.length} found`)}
+            </span>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="h-32 rounded-xl bg-[#FFFFFF] dark:bg-[#17211D] animate-pulse" />
+        ) : filtered.length === 0 ? (
+          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-3">
+            <Landmark className="w-8 h-8 mx-auto text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold">
+              {subjectFilter !== 'all' &&
+              boardFilter === 'all' &&
+              yearFilter === 'all' &&
+              typeFilter === 'all' &&
+              !searchQuery.trim()
+                ? t(
+                    'Pending — এই বিষয়ের বোর্ড প্রশ্ন ব্যাংক যুক্ত হচ্ছে',
+                    'Pending — Board Archive for This Subject Is Being Added'
+                  )
+                : t('এই ফিল্টারে কোনো বোর্ড প্রশ্ন পাওয়া যায়নি', 'No Board Questions Match This Filter')}
+            </h2>
+            <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70 max-w-lg mx-auto">
+              {subjectFilter !== 'all' &&
+              boardFilter === 'all' &&
+              yearFilter === 'all' &&
+              typeFilter === 'all' &&
+              !searchQuery.trim()
+                ? t(
+                    'অ্যাডমিন প্যানেল থেকে নতুন বিষয়ের বোর্ড প্রশ্ন ধীরে ধীরে যুক্ত করা হচ্ছে। ইতিমধ্যে আপনি সব বিষয়ের বোর্ড প্রশ্ন দেখতে পারেন অথবা AI টিউটরে বোর্ড প্রশ্ন সমাধান করতে পারেন।',
+                    'Curated past board questions for this subject are pending from the academic Admin Panel. Reset to view all subjects or practice with the AI Tutor.'
+                  )
+                : t(
+                    'বোর্ড, সাল বা প্রশ্নের ধরন (MCQ/CQ) পরিবর্তন করুন অথবা সব সাল দেখুন।',
+                    'Reset board, year, or MCQ/CQ filters to explore questions for your class.'
+                  )}
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBoardFilter('all');
+                  setYearFilter('all');
+                  setPaperFilter('all');
+                  setChapterFilter('all');
+                  if (!profile) {
+                    setClassFilter('all');
+                    setGroupFilter('all');
+                  }
+                  setSubjectFilter('all');
+                  setTypeFilter('all');
+                  setSearchQuery('');
+                }}
+                className="inline-flex items-center px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+              >
+                {t('সব ফিল্টার রিসেট করুন', 'Reset Filters')}
+              </button>
+              <Link
+                to="/practice"
+                className="inline-flex items-center px-4 py-2 rounded-lg border border-[#202824]/20 dark:border-white/20 text-xs font-semibold"
+              >
+                {t('MCQ প্র্যাকটিস দেখুন', 'Open MCQ Practice')}
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {filtered.map((q) => {
+              const subj = subjectMap.get(q.subjectId);
+              const isSaved = bookmarkedBoardIds.includes(q.id);
+              return (
+                <article
+                  key={q.id}
+                  className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#315B4D] dark:text-[#D8B878]">
+                    <div className="flex flex-wrap items-center gap-2 font-semibold">
+                      <span>{q.board} Board</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{q.year}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{subj ? (lang === 'bn' ? subj.nameBn : subj.nameEn) : q.subjectId}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{q.questionType.toUpperCase()}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBoardBookmark(q.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors ${
+                        isSaved
+                          ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714]'
+                          : 'border-[#202824]/15 dark:border-white/15'
+                      }`}
+                    >
+                      <Bookmark className="w-3 h-3" aria-hidden="true" />
+                      <span>{isSaved ? t('সংরক্ষিত', 'Saved') : t('সেভ', 'Save')}</span>
+                    </button>
+                  </div>
+                  <FormattedMathText text={q.content} className="text-sm text-[#202824] dark:text-[#F2EFE9]" />
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#202824]/10 dark:border-white/10">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">
+                      <span>{t('উৎস', 'Source')}: {q.source}</span>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={`font-semibold ${
+                          q.verificationStatus === 'verified'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-amber-700 dark:text-amber-300'
+                        }`}
+                      >
+                        {q.verificationStatus === 'verified'
+                          ? t('যাচাইকৃত বোর্ড প্রশ্ন', 'Verified Board Archive')
+                          : t('অনুশীলনী / পর্যালোচনাধীন', 'Practice / Pending Review')}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setReportTarget(q)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#202824]/65 dark:text-[#F2EFE9]/65 hover:text-amber-700 dark:hover:text-amber-300"
+                      >
+                        <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t('রিপোর্ট', 'Report')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAskAiPayload({
+                            questionText: q.content,
+                            subject: subj ? subj.nameEn : q.subjectId,
+                            contextType: 'board',
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t('AI দিয়ে সমাধান দেখুন', 'Solve with AI')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <AskAiModal payload={askAiPayload} onClose={() => setAskAiPayload(null)} />
+      <ReportIssueModal
+        isOpen={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        targetType="board"
+        targetId={reportTarget?.id || ''}
+        targetTitle={reportTarget ? `${reportTarget.board} ${reportTarget.year}` : ''}
+      />
+    </StudentLayout>
+  );
+}

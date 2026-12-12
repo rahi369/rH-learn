@@ -1,0 +1,74 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --rh-primary: #203A32;
+    --rh-secondary: #315B4D;
+    --rh-bg: #F7F5F0;
+    --rh-surface: #FFFFFF;
+    --rh-accent: #D8B878;
+    --rh-text: #202824;
+    --font-display: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, sans-serif;
+    --font-body: 'DM Sans', 'Noto Sans Bengali', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  .dark {
+    --rh-primary: #315B4D;
+    --rh-secondary: #467A68;
+    --rh-bg: #101714;
+    --rh-surface: #17211D;
+    --rh-accent: #D8B878;
+    --rh-text: #F2EFE9;
+  }
+
+  html {
+    font-family: var(--font-body);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, [role="button"], a {
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 150ms;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+
+  :focus-visible {
+    outline: 2px solid #203A32;
+    outline-offset: 2px;
+  }
+
+  .dark :focus-visible {
+    outline-color: #D8B878;
+  }
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  button:not(:disabled):active {
+    transform: none !important;
+  }
+}

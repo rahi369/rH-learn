@@ -1,0 +1,6 @@
+{
+  "name": "RH Learn",
+  "description": "RH Learn — Learn Today. Lead Tomorrow. Complete Class 6–12 Bangladesh NCTB Education Platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
