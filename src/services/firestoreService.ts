@@ -15,7 +15,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   HSC_BOARD_QUESTIONS_PACK,
   HSC_CHAPTERS_PACK,
@@ -39,6 +39,17 @@ import {
   SCHOOL_SUBJECTS_PACK,
   SCHOOL_TOPICS_PACK,
 } from '../data/schoolCurriculumPack';
+import {
+  EXTRA_CURRICULUM_CHAPTERS,
+  TEN_YEAR_BOARD_MCQS,
+  TEN_YEAR_BOARD_QUESTIONS,
+  TEN_YEAR_MODEL_EXAMS,
+} from '../data/tenYearBoardMcqPack';
+import {
+  getExpandedBoardQuestionsPack,
+  getExpandedCqsPack,
+  getExpandedMcqsPack,
+} from '../data/chapterBankExpansion';
 import {
   AcademicClass,
   AcademicClassId,
@@ -211,30 +222,46 @@ export async function fetchSubjects(includeDrafts = false): Promise<Subject[]> {
   const path = 'subjects';
   try {
     const q = includeDrafts
-      ? query(collection(db, path), limit(250))
-      : query(collection(db, path), where('isPublished', '==', true), limit(250));
+      ? query(collection(db, path), limit(300))
+      : query(collection(db, path), where('isPublished', '==', true), limit(300));
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => {
-        const x = d.data();
-        return {
-          id: d.id,
-          classId: x.classId,
-          groupIds: Array.isArray(x.groupIds) ? x.groupIds : [],
-          code: x.code,
-          nameBn: x.nameBn,
-          nameEn: x.nameEn,
-          isCompulsory: Boolean(x.isCompulsory),
-          isOptional: Boolean(x.isOptional),
-          paper: x.paper || 'Single',
-          chapterCount: x.chapterCount ?? 0,
-          isPublished: Boolean(x.isPublished),
-          createdAt: toIso(x.createdAt),
-          updatedAt: toIso(x.updatedAt),
-        } as Subject;
-      })
-      .sort((a, b) => a.code.localeCompare(b.code));
+    const items = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        classId: x.classId,
+        groupIds: Array.isArray(x.groupIds) ? x.groupIds : [],
+        code: x.code,
+        nameBn: x.nameBn,
+        nameEn: x.nameEn,
+        isCompulsory: Boolean(x.isCompulsory),
+        isOptional: Boolean(x.isOptional),
+        paper: x.paper || 'Single',
+        chapterCount: x.chapterCount ?? 0,
+        isPublished: Boolean(x.isPublished),
+        createdAt: toIso(x.createdAt),
+        updatedAt: toIso(x.updatedAt),
+      } as Subject;
+    });
+
+    if (!includeDrafts) {
+      const seen = new Set(items.map((s) => s.id));
+      for (const s of [...HSC_SUBJECTS_PACK, ...SCHOOL_SUBJECTS_PACK]) {
+        if (s.isPublished && !seen.has(s.id)) {
+          items.push({ ...s, createdAt: '', updatedAt: '' });
+          seen.add(s.id);
+        }
+      }
+    }
+
+    return items.sort((a, b) => a.code.localeCompare(b.code));
   } catch (error) {
+    if (!includeDrafts) {
+      return [...HSC_SUBJECTS_PACK, ...SCHOOL_SUBJECTS_PACK]
+        .filter((s) => s.isPublished)
+        .map((s) => ({ ...s, createdAt: '', updatedAt: '' }))
+        .sort((a, b) => a.code.localeCompare(b.code));
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -245,26 +272,42 @@ export async function fetchChapters(subjectId?: string, includeDrafts = false): 
     const constraints = [];
     if (!includeDrafts) constraints.push(where('isPublished', '==', true));
     if (subjectId) constraints.push(where('subjectId', '==', subjectId));
-    constraints.push(limit(400));
+    constraints.push(limit(subjectId ? 200 : 1000));
     const snap = await getDocs(query(collection(db, path), ...constraints));
-    return snap.docs
-      .map((d) => {
-        const x = d.data();
-        return {
-          id: d.id,
-          subjectId: x.subjectId,
-          order: x.order ?? 1,
-          titleBn: x.titleBn,
-          titleEn: x.titleEn,
-          summaryBn: x.summaryBn || '',
-          summaryEn: x.summaryEn || '',
-          isPublished: Boolean(x.isPublished),
-          createdAt: toIso(x.createdAt),
-          updatedAt: toIso(x.updatedAt),
-        } as Chapter;
-      })
-      .sort((a, b) => a.order - b.order);
+    const items = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        subjectId: x.subjectId,
+        order: x.order ?? 1,
+        titleBn: x.titleBn,
+        titleEn: x.titleEn,
+        summaryBn: x.summaryBn || '',
+        summaryEn: x.summaryEn || '',
+        isPublished: Boolean(x.isPublished),
+        createdAt: toIso(x.createdAt),
+        updatedAt: toIso(x.updatedAt),
+      } as Chapter;
+    });
+
+    if (!includeDrafts) {
+      const seen = new Set(items.map((c) => c.id));
+      for (const c of [...HSC_CHAPTERS_PACK, ...SCHOOL_CHAPTERS_PACK, ...EXTRA_CURRICULUM_CHAPTERS]) {
+        if (c.isPublished && (!subjectId || c.subjectId === subjectId) && !seen.has(c.id)) {
+          items.push({ ...c, createdAt: '', updatedAt: '' });
+          seen.add(c.id);
+        }
+      }
+    }
+
+    return items.sort((a, b) => a.order - b.order);
   } catch (error) {
+    if (!includeDrafts) {
+      return [...HSC_CHAPTERS_PACK, ...SCHOOL_CHAPTERS_PACK, ...EXTRA_CURRICULUM_CHAPTERS]
+        .filter((c) => c.isPublished && (!subjectId || c.subjectId === subjectId))
+        .map((c) => ({ ...c, createdAt: '', updatedAt: '' }))
+        .sort((a, b) => a.order - b.order);
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -303,14 +346,15 @@ export async function fetchMcqQuestions(filters?: {
   includeDrafts?: boolean;
 }): Promise<McqQuestion[]> {
   const path = 'questions';
+  const packMcqs = getExpandedMcqsPack();
   try {
     const constraints = [];
     if (!filters?.includeDrafts) constraints.push(where('isPublished', '==', true));
     if (filters?.subjectId) constraints.push(where('subjectId', '==', filters.subjectId));
     if (filters?.chapterId) constraints.push(where('chapterId', '==', filters.chapterId));
-    constraints.push(limit(400));
+    constraints.push(limit(filters?.subjectId || filters?.chapterId ? 600 : 2500));
     const snap = await getDocs(query(collection(db, path), ...constraints));
-    return snap.docs.map((d) => {
+    const items = snap.docs.map((d) => {
       const x = d.data();
       return {
         id: d.id,
@@ -321,6 +365,7 @@ export async function fetchMcqQuestions(filters?: {
         subjectId: x.subjectId,
         chapterId: x.chapterId,
         topicId: x.topicId || '',
+        classId: x.classId || '',
         difficulty: x.difficulty,
         source: x.source,
         verificationStatus: x.verificationStatus,
@@ -329,7 +374,32 @@ export async function fetchMcqQuestions(filters?: {
         updatedAt: toIso(x.updatedAt),
       } as McqQuestion;
     });
+
+    if (!filters?.includeDrafts) {
+      const seen = new Set(items.map((q) => q.id));
+      for (const q of packMcqs) {
+        if (!q.isPublished) continue;
+        if (filters?.subjectId && q.subjectId !== filters.subjectId) continue;
+        if (filters?.chapterId && q.chapterId !== filters.chapterId) continue;
+        if (!seen.has(q.id)) {
+          items.push({ ...q, createdAt: '', updatedAt: '' });
+          seen.add(q.id);
+        }
+      }
+    }
+
+    return items;
   } catch (error) {
+    if (!filters?.includeDrafts) {
+      return packMcqs
+        .filter((q) => {
+          if (!q.isPublished) return false;
+          if (filters?.subjectId && q.subjectId !== filters.subjectId) return false;
+          if (filters?.chapterId && q.chapterId !== filters.chapterId) return false;
+          return true;
+        })
+        .map((q) => ({ ...q, createdAt: '', updatedAt: '' }));
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -340,14 +410,15 @@ export async function fetchCqQuestions(filters?: {
   includeDrafts?: boolean;
 }): Promise<CqQuestion[]> {
   const path = 'cq_questions';
+  const packCqs = getExpandedCqsPack();
   try {
     const constraints = [];
     if (!filters?.includeDrafts) constraints.push(where('isPublished', '==', true));
     if (filters?.subjectId) constraints.push(where('subjectId', '==', filters.subjectId));
     if (filters?.chapterId) constraints.push(where('chapterId', '==', filters.chapterId));
-    constraints.push(limit(100));
+    constraints.push(limit(filters?.subjectId || filters?.chapterId ? 250 : 1800));
     const snap = await getDocs(query(collection(db, path), ...constraints));
-    return snap.docs.map((d) => {
+    const items = snap.docs.map((d) => {
       const x = d.data();
       return {
         id: d.id,
@@ -363,6 +434,7 @@ export async function fetchCqQuestions(filters?: {
         markingGuideline: x.markingGuideline,
         subjectId: x.subjectId,
         chapterId: x.chapterId,
+        classId: x.classId || '',
         source: x.source,
         verificationStatus: x.verificationStatus,
         isPublished: Boolean(x.isPublished),
@@ -370,24 +442,58 @@ export async function fetchCqQuestions(filters?: {
         updatedAt: toIso(x.updatedAt),
       } as CqQuestion;
     });
+
+    if (!filters?.includeDrafts) {
+      const seen = new Set(items.map((c) => c.id));
+      for (const c of packCqs) {
+        if (!c.isPublished) continue;
+        if (filters?.subjectId && c.subjectId !== filters.subjectId) continue;
+        if (filters?.chapterId && c.chapterId !== filters.chapterId) continue;
+        if (!seen.has(c.id)) {
+          items.push({ ...c, createdAt: '', updatedAt: '' });
+          seen.add(c.id);
+        }
+      }
+    }
+
+    return items;
   } catch (error) {
+    if (!filters?.includeDrafts) {
+      return packCqs
+        .filter((c) => {
+          if (!c.isPublished) return false;
+          if (filters?.subjectId && c.subjectId !== filters.subjectId) return false;
+          if (filters?.chapterId && c.chapterId !== filters.chapterId) return false;
+          return true;
+        })
+        .map((c) => ({ ...c, createdAt: '', updatedAt: '' }));
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
-export async function fetchBoardQuestions(includeDrafts = false): Promise<BoardQuestion[]> {
+export async function fetchBoardQuestions(
+  includeDrafts = false,
+  filters?: { subjectId?: string; chapterId?: string; board?: string; year?: number }
+): Promise<BoardQuestion[]> {
   const path = 'board_questions';
+  const packBoardQs = getExpandedBoardQuestionsPack();
   try {
-    const q = includeDrafts
-      ? query(collection(db, path), limit(150))
-      : query(collection(db, path), where('isPublished', '==', true), limit(150));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const constraints = [];
+    if (!includeDrafts) constraints.push(where('isPublished', '==', true));
+    if (filters?.subjectId) constraints.push(where('subjectId', '==', filters.subjectId));
+    if (filters?.chapterId) constraints.push(where('chapterId', '==', filters.chapterId));
+    if (filters?.board) constraints.push(where('board', '==', filters.board));
+    if (filters?.year) constraints.push(where('year', '==', filters.year));
+    constraints.push(limit(filters?.subjectId ? 500 : 2500));
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const items = snap.docs.map((d) => {
       const x = d.data();
       return {
         id: d.id,
         board: x.board,
         year: x.year,
+        classId: x.classId || '',
         groupId: x.groupId,
         subjectId: x.subjectId,
         chapterId: x.chapterId || '',
@@ -398,19 +504,49 @@ export async function fetchBoardQuestions(includeDrafts = false): Promise<BoardQ
         createdAt: toIso(x.createdAt),
       } as BoardQuestion;
     });
+
+    if (!includeDrafts) {
+      const seen = new Set(items.map((b) => b.id));
+      for (const b of packBoardQs) {
+        if (!b.isPublished) continue;
+        if (filters?.subjectId && b.subjectId !== filters.subjectId) continue;
+        if (filters?.chapterId && b.chapterId !== filters.chapterId) continue;
+        if (filters?.board && b.board !== filters.board) continue;
+        if (filters?.year && b.year !== filters.year) continue;
+        if (!seen.has(b.id)) {
+          items.push({ ...b, createdAt: '' });
+          seen.add(b.id);
+        }
+      }
+    }
+
+    return items;
   } catch (error) {
+    if (!includeDrafts) {
+      return packBoardQs
+        .filter((b) => {
+          if (!b.isPublished) return false;
+          if (filters?.subjectId && b.subjectId !== filters.subjectId) return false;
+          if (filters?.chapterId && b.chapterId !== filters.chapterId) return false;
+          if (filters?.board && b.board !== filters.board) return false;
+          if (filters?.year && b.year !== filters.year) return false;
+          return true;
+        })
+        .map((b) => ({ ...b, createdAt: '' }));
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
 export async function fetchExams(includeDrafts = false): Promise<Exam[]> {
   const path = 'exams';
+  const packExams = [...HSC_EXAMS_PACK, ...SCHOOL_EXAMS_PACK, ...TEN_YEAR_MODEL_EXAMS];
   try {
     const q = includeDrafts
-      ? query(collection(db, path), limit(250))
-      : query(collection(db, path), where('isPublished', '==', true), limit(250));
+      ? query(collection(db, path), limit(400))
+      : query(collection(db, path), where('isPublished', '==', true), limit(400));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const items = snap.docs.map((d) => {
       const x = d.data();
       return {
         id: d.id,
@@ -431,7 +567,34 @@ export async function fetchExams(includeDrafts = false): Promise<Exam[]> {
         updatedAt: toIso(x.updatedAt),
       } as Exam;
     });
+
+    if (!includeDrafts) {
+      const seen = new Set(items.map((e) => e.id));
+      for (const ex of packExams) {
+        if (ex.isPublished && !seen.has(ex.id)) {
+          items.push({
+            ...ex,
+            examCategory: ('examCategory' in ex ? ex.examCategory : 'subject') as ExamCategory,
+            createdAt: '',
+            updatedAt: '',
+          });
+          seen.add(ex.id);
+        }
+      }
+    }
+
+    return items;
   } catch (error) {
+    if (!includeDrafts) {
+      return packExams
+        .filter((ex) => ex.isPublished)
+        .map((ex) => ({
+          ...ex,
+          examCategory: ('examCategory' in ex ? ex.examCategory : 'subject') as ExamCategory,
+          createdAt: '',
+          updatedAt: '',
+        }));
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -2004,18 +2167,30 @@ interface BatchWriteOp {
 }
 
 async function fetchExistingDocIds(collectionName: string): Promise<Set<string>> {
-  const snap = await getDocs(collection(db, collectionName));
-  return new Set(snap.docs.map((d) => d.id));
+  try {
+    const snap = await getDocs(collection(db, collectionName));
+    return new Set(snap.docs.map((d) => d.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, collectionName);
+  }
+}
+
+function stripUndefinedFields(obj: Record<string, unknown>): Record<string, unknown> {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) clean[k] = v;
+  }
+  return clean;
 }
 
 async function commitBatchedInserts(ops: BatchWriteOp[]) {
-  const CHUNK_SIZE = 350;
+  const CHUNK_SIZE = 250;
   for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
     const chunk = ops.slice(i, i + CHUNK_SIZE);
     const batch = writeBatch(db);
     for (const op of chunk) {
       batch.set(doc(db, op.collectionName, op.id), {
-        ...op.data,
+        ...stripUndefinedFields(op.data),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -2117,12 +2292,28 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
   if (parentOps.length > 0) await commitBatchedInserts(parentOps);
 
   const combinedSubjects = [...HSC_SUBJECTS_PACK, ...SCHOOL_SUBJECTS_PACK];
-  const combinedChapters = [...HSC_CHAPTERS_PACK, ...SCHOOL_CHAPTERS_PACK];
+  const combinedChapters = [
+    ...HSC_CHAPTERS_PACK,
+    ...SCHOOL_CHAPTERS_PACK,
+    ...EXTRA_CURRICULUM_CHAPTERS,
+  ];
   const combinedTopics = [...HSC_TOPICS_PACK, ...SCHOOL_TOPICS_PACK];
-  const combinedMcqs = [...HSC_MCQS_PACK, ...SCHOOL_MCQS_PACK];
+  const combinedMcqs = [
+    ...HSC_MCQS_PACK,
+    ...SCHOOL_MCQS_PACK,
+    ...TEN_YEAR_BOARD_MCQS,
+  ];
   const combinedCqs = [...HSC_CQS_PACK, ...SCHOOL_CQS_PACK];
-  const combinedExams = [...HSC_EXAMS_PACK, ...SCHOOL_EXAMS_PACK];
-  const combinedBoardQs = [...HSC_BOARD_QUESTIONS_PACK, ...SCHOOL_BOARD_QUESTIONS_PACK];
+  const combinedExams = [
+    ...HSC_EXAMS_PACK,
+    ...SCHOOL_EXAMS_PACK,
+    ...TEN_YEAR_MODEL_EXAMS,
+  ];
+  const combinedBoardQs = [
+    ...HSC_BOARD_QUESTIONS_PACK,
+    ...SCHOOL_BOARD_QUESTIONS_PACK,
+    ...TEN_YEAR_BOARD_QUESTIONS,
+  ];
   const combinedLessons = [...HSC_LESSONS_PACK, ...SCHOOL_LESSONS_PACK];
   const combinedResources = [...HSC_RESOURCES_PACK, ...SCHOOL_RESOURCES_PACK];
 
@@ -2217,16 +2408,24 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
     actorEmail: actor.email,
     action: 'SEED_STARTER_CURRICULUM',
     targetCollection: 'subjects',
-    targetId: 'nctb-class6-12-pack-v4',
-    summary: `Synced full NCTB Class 6-12 bank (${subjectOps.length} subjects, ${chapterOps.length} chapters, ${contentOps.length} items added)`,
+    targetId: 'nctb-class6-12-pack-v5',
+    summary: `Synced full NCTB Class 6-12 & 10-year board archive (${subjectOps.length} subjects, ${chapterOps.length} chapters, ${contentOps.length} items added)`,
   });
 }
 
 let autoSeedStarted = false;
 export async function ensureStarterCurriculumSeededIfEmpty(actor: { uid: string; email: string }) {
   if (autoSeedStarted) return;
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified) return;
   autoSeedStarted = true;
   try {
+    const tokenResult = await currentUser.getIdTokenResult();
+    if (tokenResult.claims.email_verified !== true) {
+      autoSeedStarted = false;
+      return;
+    }
+
     const [subjCount, chapCount, mcqCount, bqCount, cqCount, examCount, lessonCount, resCount] = await Promise.all([
       getCountFromServer(collection(db, 'subjects')),
       getCountFromServer(collection(db, 'chapters')),
@@ -2239,11 +2438,17 @@ export async function ensureStarterCurriculumSeededIfEmpty(actor: { uid: string;
     ]);
 
     const expectedSubjects = HSC_SUBJECTS_PACK.length + SCHOOL_SUBJECTS_PACK.length;
-    const expectedChapters = HSC_CHAPTERS_PACK.length + SCHOOL_CHAPTERS_PACK.length;
-    const expectedMcqs = HSC_MCQS_PACK.length + SCHOOL_MCQS_PACK.length;
-    const expectedBoardQs = HSC_BOARD_QUESTIONS_PACK.length + SCHOOL_BOARD_QUESTIONS_PACK.length;
+    const expectedChapters =
+      HSC_CHAPTERS_PACK.length + SCHOOL_CHAPTERS_PACK.length + EXTRA_CURRICULUM_CHAPTERS.length;
+    const expectedMcqs =
+      HSC_MCQS_PACK.length + SCHOOL_MCQS_PACK.length + TEN_YEAR_BOARD_MCQS.length;
+    const expectedBoardQs =
+      HSC_BOARD_QUESTIONS_PACK.length +
+      SCHOOL_BOARD_QUESTIONS_PACK.length +
+      TEN_YEAR_BOARD_QUESTIONS.length;
     const expectedCqs = HSC_CQS_PACK.length + SCHOOL_CQS_PACK.length;
-    const expectedExams = HSC_EXAMS_PACK.length + SCHOOL_EXAMS_PACK.length;
+    const expectedExams =
+      HSC_EXAMS_PACK.length + SCHOOL_EXAMS_PACK.length + TEN_YEAR_MODEL_EXAMS.length;
     const expectedLessons = HSC_LESSONS_PACK.length + SCHOOL_LESSONS_PACK.length;
     const expectedResources = HSC_RESOURCES_PACK.length + SCHOOL_RESOURCES_PACK.length;
 
@@ -2261,7 +2466,7 @@ export async function ensureStarterCurriculumSeededIfEmpty(actor: { uid: string;
     }
   } catch (err) {
     autoSeedStarted = false;
-    console.error('Auto starter seed check failed:', err);
+    console.warn('Auto starter seed skipped:', err);
   }
 }
 

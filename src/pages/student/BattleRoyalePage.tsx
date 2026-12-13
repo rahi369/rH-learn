@@ -22,13 +22,14 @@ import { StudentLayout } from '../../components/StudentLayout';
 import { AskAiModal, AskAiContextPayload } from '../../components/AskAiModal';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
-import { HSC_CHAPTERS_PACK, HSC_MCQS_PACK, HSC_SUBJECTS_PACK } from '../../data/hscCurriculumPack';
+import { HSC_CHAPTERS_PACK, HSC_SUBJECTS_PACK } from '../../data/hscCurriculumPack';
 import {
   ALL_CLASS_OPTIONS,
   SCHOOL_CHAPTERS_PACK,
-  SCHOOL_MCQS_PACK,
   SCHOOL_SUBJECTS_PACK,
 } from '../../data/schoolCurriculumPack';
+import { EXTRA_CURRICULUM_CHAPTERS } from '../../data/tenYearBoardMcqPack';
+import { getExpandedMcqsPack } from '../../data/chapterBankExpansion';
 import {
   fetchCustomExamResults,
   fetchLeaderboard,
@@ -43,8 +44,12 @@ import {
 import { BattleRoomState, BattleRoomSummary, CustomExamRecord, LeaderboardProfile } from '../../types';
 
 const ALL_BATTLE_SUBJECTS = [...SCHOOL_SUBJECTS_PACK, ...HSC_SUBJECTS_PACK];
-const ALL_BATTLE_CHAPTERS = [...SCHOOL_CHAPTERS_PACK, ...HSC_CHAPTERS_PACK];
-const ALL_BATTLE_MCQS = [...SCHOOL_MCQS_PACK, ...HSC_MCQS_PACK];
+const ALL_BATTLE_CHAPTERS = [
+  ...SCHOOL_CHAPTERS_PACK,
+  ...HSC_CHAPTERS_PACK,
+  ...EXTRA_CURRICULUM_CHAPTERS,
+];
+const ALL_BATTLE_MCQS = getExpandedMcqsPack();
 
 function getGuestPlayerId(): string {
   const key = 'rh_battle_guest_id';

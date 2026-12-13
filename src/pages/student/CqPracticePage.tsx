@@ -211,6 +211,14 @@ export function CqPracticePage() {
     }
   }, [profile, selectedSubject, visibleSubjects.length, visibleSubjectIdSet]);
 
+  const scopedChapters = useMemo(
+    () =>
+      selectedSubject !== 'all'
+        ? chapters
+        : chapters.filter((c) => visibleSubjectIdSet.has(c.subjectId)),
+    [chapters, selectedSubject, visibleSubjectIdSet]
+  );
+
   const filteredCqs = useMemo(() => {
     return cqs.filter((q) => {
       if (profile || (!showAllYears && activeClassFilter !== 'all') || activeGroupFilter !== 'all') {
@@ -221,17 +229,20 @@ export function CqPracticePage() {
       if (selectedSubject !== 'all' && q.subjectId !== selectedSubject) {
         return false;
       }
+      if (selectedChapter !== 'all' && q.chapterId !== selectedChapter) {
+        return false;
+      }
       if (sourceFilter !== 'all' && classifyQuestionSource(q.source) !== sourceFilter) {
         return false;
       }
       return true;
     });
-  }, [cqs, selectedSubject, visibleSubjectIdSet, activeClassFilter, activeGroupFilter, showAllYears, profile, sourceFilter]);
+  }, [cqs, selectedSubject, selectedChapter, visibleSubjectIdSet, activeClassFilter, activeGroupFilter, showAllYears, profile, sourceFilter]);
 
   useEffect(() => {
     setActiveCqIndex(0);
     setShowModelAnswers(false);
-  }, [sourceFilter, classFilter, groupFilter, showAllYears]);
+  }, [selectedSubject, selectedChapter, sourceFilter, classFilter, groupFilter, showAllYears]);
 
   const activeCq = filteredCqs[activeCqIndex];
 
@@ -571,7 +582,7 @@ export function CqPracticePage() {
             className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
           >
             <option value="all">{t('সকল অধ্যায়', 'All Chapters')}</option>
-            {chapters.map((c) => (
+            {scopedChapters.map((c) => (
               <option key={c.id} value={c.id}>
                 {lang === 'bn' ? c.titleBn : c.titleEn}
               </option>
@@ -579,7 +590,7 @@ export function CqPracticePage() {
           </select>
 
           {filteredCqs.length > 1 && (
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={activeCqIndex === 0}
@@ -588,9 +599,18 @@ export function CqPracticePage() {
               >
                 {t('পূর্ববর্তী', 'Prev')}
               </button>
-              <span className="font-mono text-xs tabular-nums">
-                {activeCqIndex + 1}/{filteredCqs.length}
-              </span>
+              <select
+                value={activeCqIndex}
+                onChange={(e) => setActiveCqIndex(Number(e.target.value))}
+                aria-label={t('CQ নির্বাচন', 'Select CQ')}
+                className="px-2.5 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] font-mono text-xs"
+              >
+                {filteredCqs.map((cqItem, i) => (
+                  <option key={cqItem.id} value={i}>
+                    CQ {i + 1}/{filteredCqs.length}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 disabled={activeCqIndex >= filteredCqs.length - 1}

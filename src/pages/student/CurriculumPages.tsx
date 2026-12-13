@@ -875,6 +875,7 @@ export function BoardQuestionsPage() {
   const [chapterFilter, setChapterFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'mcq' | 'cq'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState<number>(40);
   const [bookmarkedBoardIds, setBookmarkedBoardIds] = useState<string[]>(() =>
     getExtrasState(firebaseUser?.uid).bookmarkedBoardIds
   );
@@ -1001,12 +1002,18 @@ export function BoardQuestionsPage() {
   const filtered = questions.filter((q) => {
     if (boardFilter !== 'all' && q.board !== boardFilter) return false;
     if (yearFilter !== 'all' && String(q.year) !== yearFilter) return false;
-    if (activeGroupFilter !== 'all' && q.groupId !== activeGroupFilter) return false;
+    if (activeGroupFilter !== 'all') {
+      const subj = subjectMap.get(q.subjectId);
+      const groupMatch =
+        q.groupId === activeGroupFilter ||
+        (subj ? subj.groupIds.includes(activeGroupFilter as HscGroupId) : false);
+      if (!groupMatch) return false;
+    }
     if (activeClassFilter !== 'all' || profile || paperFilter !== 'all') {
       if (!visibleSubjectIdSet.has(q.subjectId)) return false;
     }
     if (subjectFilter !== 'all' && q.subjectId !== subjectFilter) return false;
-    if (chapterFilter !== 'all' && q.chapterId && q.chapterId !== chapterFilter) return false;
+    if (chapterFilter !== 'all' && q.chapterId !== chapterFilter) return false;
     if (typeFilter !== 'all' && q.questionType !== typeFilter) return false;
     const kw = searchQuery.trim().toLowerCase();
     if (kw) {
@@ -1015,6 +1022,28 @@ export function BoardQuestionsPage() {
     }
     return true;
   });
+
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [
+    boardFilter,
+    yearFilter,
+    activeClassFilter,
+    activeGroupFilter,
+    paperFilter,
+    subjectFilter,
+    chapterFilter,
+    typeFilter,
+    searchQuery,
+  ]);
+
+  const practiceLinkParams = useMemo(() => {
+    const p = new URLSearchParams();
+    if (subjectFilter !== 'all') p.set('subject', subjectFilter);
+    if (boardFilter !== 'all') p.set('board', boardFilter);
+    if (yearFilter !== 'all') p.set('year', yearFilter);
+    return p.toString();
+  }, [subjectFilter, boardFilter, yearFilter]);
 
   const handleToggleBoardBookmark = (qId: string) => {
     const extras = getExtrasState(firebaseUser?.uid);
@@ -1365,7 +1394,30 @@ export function BoardQuestionsPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {filtered.map((q) => {
+            <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/25 bg-[#FFFFFF] dark:bg-[#17211D] p-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs sm:text-sm text-[#202824]/80 dark:text-[#F2EFE9]/80">
+                {t(
+                  `এই ফিল্টারে ${filtered.length}টি বোর্ড প্রশ্ন জমা আছে। সরাসরি এই ফিল্টারের MCQ নিয়ে অনুশীলন বা টাইমড পরীক্ষা দিতে পারেন।`,
+                  `${filtered.length} board questions loaded in this filter. Launch timed MCQ practice or custom mock exam directly.`
+                )}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to={practiceLinkParams ? `/practice?${practiceLinkParams}` : '/practice'}
+                  className="px-3.5 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+                >
+                  {t('MCQ প্র্যাকটিস শুরু করুন', 'Practice These MCQs')}
+                </Link>
+                <Link
+                  to={practiceLinkParams ? `/custom-exam?${practiceLinkParams}` : '/custom-exam'}
+                  className="px-3.5 py-2 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 text-xs font-semibold text-[#203A32] dark:text-[#D8B878]"
+                >
+                  {t('কাস্টম টাইমড পরীক্ষা দিন', 'Take Custom Mock Exam')}
+                </Link>
+              </div>
+            </div>
+
+            {filtered.slice(0, visibleCount).map((q) => {
               const subj = subjectMap.get(q.subjectId);
               const isSaved = bookmarkedBoardIds.includes(q.id);
               return (
@@ -1441,6 +1493,21 @@ export function BoardQuestionsPage() {
                 </article>
               );
             })}
+
+            {visibleCount < filtered.length && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((c) => c + 40)}
+                  className="px-5 py-2.5 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 bg-[#FFFFFF] dark:bg-[#17211D] text-xs sm:text-sm font-semibold text-[#203A32] dark:text-[#D8B878]"
+                >
+                  {t(
+                    `আরো দেখুন (${Math.min(40, filtered.length - visibleCount)}টি · মোট বাকি ${filtered.length - visibleCount}টি)`,
+                    `Show More (+${Math.min(40, filtered.length - visibleCount)} of ${filtered.length - visibleCount} remaining)`
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

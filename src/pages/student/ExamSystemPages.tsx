@@ -8,6 +8,9 @@ import {
   Coins,
   Flag,
   Lock,
+  Minus,
+  Plus,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Trophy,
@@ -22,10 +25,10 @@ import {
   fetchExams,
   fetchLeaderboard,
   fetchMcqQuestions,
-  fetchOrInitDailyTask,
   fetchSubjects,
   fetchUserExamAttempts,
   logSecurityEvent,
+  saveCustomExamResult,
   startOrResumeExamAttempt,
   submitExamAttempt,
   updateDailyTaskLog,
@@ -104,7 +107,26 @@ export function ExamsPage() {
 
   // Runner state when examId is present
   const [activeExam, setActiveExam] = useState<Exam | null>(null);
+  const [officialQuestions, setOfficialQuestions] = useState<McqQuestion[]>([]);
+  const [subjectPoolQuestions, setSubjectPoolQuestions] = useState<McqQuestion[]>([]);
   const [examQuestions, setExamQuestions] = useState<McqQuestion[]>([]);
+  const [customQuestionCount, setCustomQuestionCount] = useState<number>(0);
+  const [customRunPhase, setCustomRunPhase] = useState<'off' | 'running' | 'review'>('off');
+  const [customDurationSeconds, setCustomDurationSeconds] = useState<number>(0);
+  const [customStartedAtMs, setCustomStartedAtMs] = useState<number>(0);
+  const [customSummary, setCustomSummary] = useState<{
+    score: number;
+    correct: number;
+    wrong: number;
+    unanswered: number;
+    xp: number;
+    rank: number;
+    totalCohort: number;
+    percentile: number;
+    skillPointsEarned: number;
+    coinsEarned: number;
+  } | null>(null);
+  const [runnerAskAiPayload, setRunnerAskAiPayload] = useState<AskAiContextPayload | null>(null);
   const [activeAttempt, setActiveAttempt] = useState<ExamAttempt | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [markedForReview, setMarkedForReview] = useState<string[]>([]);
@@ -119,6 +141,15 @@ export function ExamsPage() {
     let active = true;
     async function load() {
       setLoading(true);
+      setCustomRunPhase('off');
+      setCustomSummary(null);
+      setHasAcceptedInstructions(false);
+      setActiveAttempt(null);
+      setAnswers({});
+      setMarkedForReview([]);
+      setCurrentIdx(0);
+      setConfirmSubmitOpen(false);
+      setExamError(null);
       try {
         const [serverNow, examList, subjList, topCohort] = await Promise.all([
           fetchAuthoritativeServerTimeMs(),
@@ -142,12 +173,54 @@ export function ExamsPage() {
           const found = examList.find((e) => e.id === examId) || null;
           setActiveExam(found);
           if (found) {
-            const allQs = await fetchMcqQuestions({ subjectId: found.subjectId });
+            let allQs = await fetchMcqQuestions({ subjectId: found.subjectId });
             if (!active) return;
-            const orderedQs = found.questionIds
+            let orderedQs = found.questionIds
               .map((qid) => allQs.find((q) => q.id === qid))
               .filter((q): q is McqQuestion => Boolean(q));
-            setExamQuestions(orderedQs.length > 0 ? orderedQs : allQs.slice(0, 20));
+
+            if (orderedQs.length < found.questionIds.length || allQs.length < 25) {
+              const fullBank = await fetchMcqQuestions();
+              if (!active) return;
+              const fullMap = new Map<string, McqQuestion>();
+              fullBank.forEach((q) => fullMap.set(q.id, q));
+              allQs.forEach((q) => fullMap.set(q.id, q));
+
+              if (orderedQs.length < found.questionIds.length) {
+                orderedQs = found.questionIds
+                  .map((qid) => fullMap.get(qid))
+                  .filter((q): q is McqQuestion => Boolean(q));
+              }
+
+              const seen = new Set(allQs.map((q) => q.id));
+              const extraFromClass = found.classId
+                ? fullBank.filter((q) => !seen.has(q.id) && q.classId === found.classId)
+                : [];
+              allQs = [...allQs, ...extraFromClass];
+            }
+
+            const targetOfficialCount =
+              found.questionIds.length > 0 ? found.questionIds.length : Math.min(25, allQs.length);
+            if (orderedQs.length < targetOfficialCount) {
+              const seenIds = new Set(orderedQs.map((q) => q.id));
+              const supplemental = [...allQs]
+                .filter((q) => !seenIds.has(q.id))
+                .sort((a, b) => a.id.localeCompare(b.id))
+                .slice(0, targetOfficialCount - orderedQs.length);
+              orderedQs = [...orderedQs, ...supplemental];
+            }
+
+            const poolMap = new Map<string, McqQuestion>();
+            orderedQs.forEach((q) => poolMap.set(q.id, q));
+            allQs.forEach((q) => {
+              if (!poolMap.has(q.id)) poolMap.set(q.id, q);
+            });
+            const poolList = Array.from(poolMap.values());
+
+            setOfficialQuestions(orderedQs);
+            setSubjectPoolQuestions(poolList);
+            setExamQuestions(orderedQs);
+            setCustomQuestionCount(orderedQs.length);
           }
         }
       } catch (err) {
@@ -162,9 +235,11 @@ export function ExamsPage() {
     };
   }, [examId, firebaseUser]);
 
-  // Countdown timer synced to startedAt + durationMinutes using server offset
+  // Countdown timer synced to startedAt + durationMinutes using server offset (official mode)
   useEffect(() => {
-    if (!activeAttempt || activeAttempt.status !== 'in_progress' || !activeExam) return;
+    if (customRunPhase !== 'off' || !activeAttempt || activeAttempt.status !== 'in_progress' || !activeExam) {
+      return;
+    }
 
     const startMs = new Date(activeAttempt.startedAt).getTime() || Date.now() + serverOffsetMs;
     const endMs = startMs + activeExam.durationMinutes * 60 * 1000;
@@ -181,10 +256,73 @@ export function ExamsPage() {
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [activeAttempt, activeExam, serverOffsetMs]);
+  }, [customRunPhase, activeAttempt, activeExam, serverOffsetMs]);
+
+  // Countdown timer for custom-count adjusted model test mode
+  useEffect(() => {
+    if (customRunPhase !== 'running' || !activeExam) return;
+
+    const tick = () => {
+      const elapsed = Math.floor((Date.now() - customStartedAtMs) / 1000);
+      const remaining = Math.max(0, customDurationSeconds - elapsed);
+      setSecondsLeft(remaining);
+      if (remaining === 0 && !submitting) {
+        void handleSubmitCustomCount();
+      }
+    };
+
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [customRunPhase, customStartedAtMs, customDurationSeconds, activeExam]);
+
+  const startCustomCountSession = (targetCount: number) => {
+    if (!activeExam) return;
+    const officialCount = Math.max(1, officialQuestions.length);
+    const maxPool = Math.max(officialCount, subjectPoolQuestions.length);
+    const clampedCount = Math.max(1, Math.min(maxPool, targetCount));
+
+    let chosen: McqQuestion[];
+    if (clampedCount <= officialQuestions.length) {
+      chosen = officialQuestions.slice(0, clampedCount);
+    } else {
+      const seen = new Set(officialQuestions.map((q) => q.id));
+      const extras = subjectPoolQuestions.filter((q) => !seen.has(q.id));
+      chosen = [...officialQuestions, ...extras].slice(0, clampedCount);
+    }
+
+    const proportionalSeconds = Math.max(
+      60,
+      Math.round((activeExam.durationMinutes * 60 * clampedCount) / officialCount)
+    );
+
+    setExamError(null);
+    setExamQuestions(chosen);
+    setAnswers({});
+    setMarkedForReview([]);
+    setCurrentIdx(0);
+    setConfirmSubmitOpen(false);
+    setCustomSummary(null);
+    setCustomDurationSeconds(proportionalSeconds);
+    setCustomStartedAtMs(Date.now());
+    setSecondsLeft(proportionalSeconds);
+    setCustomRunPhase('running');
+    setHasAcceptedInstructions(true);
+  };
 
   const handleStartOrResume = async () => {
     if (!activeExam) return;
+    const officialCount = officialQuestions.length;
+    const desiredCount = Math.max(
+      1,
+      Math.min(Math.max(officialCount, subjectPoolQuestions.length), customQuestionCount || officialCount)
+    );
+
+    if (desiredCount !== officialCount) {
+      startCustomCountSession(desiredCount);
+      return;
+    }
+
     if (!firebaseUser) {
       setExamError(
         t('মডেল টেস্টে অংশ নিতে অ্যাকাউন্ট দিয়ে সাইন ইন করুন।', 'Sign in to take this model test.')
@@ -211,6 +349,8 @@ export function ExamsPage() {
         navigate('/results');
         return;
       }
+      setExamQuestions(officialQuestions);
+      setCustomRunPhase('off');
       setActiveAttempt(attempt);
       setAnswers(attempt.answers || {});
       setMarkedForReview(attempt.markedForReview || []);
@@ -222,9 +362,12 @@ export function ExamsPage() {
   };
 
   const handleSelectAnswer = async (questionId: string, optionIdx: number) => {
-    if (!activeExam || !firebaseUser || !activeAttempt || activeAttempt.status !== 'in_progress') return;
+    if (!activeExam) return;
     const nextAnswers = { ...answers, [questionId]: optionIdx };
     setAnswers(nextAnswers);
+    if (customRunPhase === 'running') return;
+
+    if (!firebaseUser || !activeAttempt || activeAttempt.status !== 'in_progress') return;
     try {
       await autoSaveExamAttempt({
         examId: activeExam.id,
@@ -238,11 +381,14 @@ export function ExamsPage() {
   };
 
   const handleToggleReview = async (questionId: string) => {
-    if (!activeExam || !firebaseUser || !activeAttempt || activeAttempt.status !== 'in_progress') return;
+    if (!activeExam) return;
     const nextMarked = markedForReview.includes(questionId)
       ? markedForReview.filter((id) => id !== questionId)
       : [...markedForReview, questionId];
     setMarkedForReview(nextMarked);
+    if (customRunPhase === 'running') return;
+
+    if (!firebaseUser || !activeAttempt || activeAttempt.status !== 'in_progress') return;
     try {
       await autoSaveExamAttempt({
         examId: activeExam.id,
@@ -255,7 +401,124 @@ export function ExamsPage() {
     }
   };
 
+  const handleSubmitCustomCount = async () => {
+    if (!activeExam || submitting) return;
+    setSubmitting(true);
+    try {
+      let correct = 0;
+      let wrong = 0;
+      let unanswered = 0;
+      for (const q of examQuestions) {
+        const sel = answers[q.id];
+        if (sel === undefined || sel === null) unanswered += 1;
+        else if (sel === q.correctIndex) correct += 1;
+        else wrong += 1;
+      }
+
+      const neg = activeExam.negativeMarkingPerWrong || 0;
+      let score = Math.round((correct - wrong * neg) * 100) / 100;
+      let xp = Math.max(5, correct * 15 + 10);
+      const durationSeconds = Math.max(5, Math.round((Date.now() - customStartedAtMs) / 1000));
+
+      const reward = awardStudySession(firebaseUser?.uid, {
+        correctCount: correct,
+        totalQuestions: Math.max(1, examQuestions.length),
+        durationSeconds,
+        difficulty: 'mixed',
+        labelBn: `${activeExam.title} (${examQuestions.length} MCQ)`,
+        labelEn: `${activeExam.title} (${examQuestions.length} MCQ)`,
+        cohortProfiles,
+      });
+
+      let rank = reward.rankInfo.rank;
+      let totalCohort = reward.rankInfo.totalCohort;
+      let percentile = reward.rankInfo.percentile;
+      let skillPointsEarned = reward.metrics.skillPointsEarned;
+      let coinsEarned = reward.metrics.coinsEarned;
+
+      try {
+        const [scoreRes, rankRes] = await Promise.all([
+          fetch('/api/score/calculate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              totalQuestions: Math.max(1, examQuestions.length),
+              correctCount: correct,
+              wrongCount: wrong,
+              unansweredCount: unanswered,
+              negativeMarkingPerWrong: neg,
+              durationSeconds,
+              mode: 'bank',
+            }),
+          }).then((r) => (r.ok ? r.json() : null)),
+          fetch('/api/rankings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              entries: cohortProfiles,
+              currentUid: firebaseUser?.uid || '',
+              scope: 'global',
+            }),
+          }).then((r) => (r.ok ? r.json() : null)),
+        ]);
+
+        if (scoreRes) {
+          if (typeof scoreRes.score === 'number') score = scoreRes.score;
+          if (typeof scoreRes.xpEarned === 'number') xp = scoreRes.xpEarned;
+          skillPointsEarned = Math.max(skillPointsEarned, Number(scoreRes.skillPoints) || 0);
+          coinsEarned = Math.max(coinsEarned, Number(scoreRes.coinsEarned) || 0);
+        }
+        if (rankRes && typeof rankRes.userRank === 'number') {
+          rank = rankRes.userRank;
+          totalCohort = rankRes.totalParticipants || totalCohort;
+          percentile = rankRes.percentile ?? percentile;
+        }
+      } catch {
+        // Offline fallback
+      }
+
+      if (firebaseUser && examQuestions.length > 0) {
+        void saveCustomExamResult({
+          userId: firebaseUser.uid,
+          title: `${activeExam.title} (${examQuestions.length} MCQ)`.slice(0, 180),
+          subjectId: activeExam.subjectId,
+          sourceMode: 'bank',
+          totalQuestions: examQuestions.length,
+          correctCount: correct,
+          wrongCount: wrong,
+          unansweredCount: unanswered,
+          negativeMarkingPerWrong: neg,
+          score,
+          durationSeconds,
+          xpEarned: xp,
+        }).catch(() => {});
+        void updateDailyTaskLog(firebaseUser.uid, { examDone: true }).catch(() => {});
+      }
+
+      setCustomSummary({
+        score,
+        correct,
+        wrong,
+        unanswered,
+        xp,
+        rank,
+        totalCohort,
+        percentile,
+        skillPointsEarned,
+        coinsEarned,
+      });
+      setCustomRunPhase('review');
+    } finally {
+      setSubmitting(false);
+      setConfirmSubmitOpen(false);
+    }
+  };
+
   const handleFinalSubmit = async () => {
+    if (customRunPhase === 'running') {
+      await handleSubmitCustomCount();
+      return;
+    }
     if (!activeExam || !firebaseUser || !activeAttempt || submitting) return;
     setSubmitting(true);
     try {
@@ -344,6 +607,28 @@ export function ExamsPage() {
   // Exam Runner / Instructions Screen
   if (examId) {
     const existingAttempt = attempts.find((a) => a.examId === examId);
+    const officialCount = Math.max(1, officialQuestions.length);
+    const maxPoolCount = Math.max(officialCount, subjectPoolQuestions.length);
+    const selectedCount = Math.max(
+      1,
+      Math.min(maxPoolCount, customQuestionCount || officialCount)
+    );
+    const isCustomAdjusted = selectedCount !== officialCount;
+    const effectiveMinutes = activeExam
+      ? isCustomAdjusted
+        ? Math.max(1, Math.round((activeExam.durationMinutes * selectedCount) / officialCount))
+        : activeExam.durationMinutes
+      : 0;
+    const effectiveTotalMarks = activeExam
+      ? isCustomAdjusted
+        ? selectedCount
+        : activeExam.totalMarks
+      : 0;
+    const presetCounts = Array.from(
+      new Set(
+        [5, 10, 15, 20, 25, 30, 50, officialCount].filter((n) => n >= 1 && n <= maxPoolCount)
+      )
+    ).sort((a, b) => a - b);
 
     return (
       <StudentLayout
@@ -351,8 +636,12 @@ export function ExamsPage() {
         subtitle={
           activeExam
             ? t(
-                `সময়: ${activeExam.durationMinutes} মিনিট · পূর্ণমান: ${activeExam.totalMarks}`,
-                `Duration: ${activeExam.durationMinutes} min · Marks: ${activeExam.totalMarks}`
+                `সময়: ${effectiveMinutes} মিনিট · পূর্ণমান: ${effectiveTotalMarks} · প্রশ্ন: ${
+                  customRunPhase !== 'off' ? examQuestions.length : selectedCount
+                }টি`,
+                `Duration: ${effectiveMinutes} min · Marks: ${effectiveTotalMarks} · Questions: ${
+                  customRunPhase !== 'off' ? examQuestions.length : selectedCount
+                }`
               )
             : undefined
         }
@@ -382,36 +671,295 @@ export function ExamsPage() {
               {t('আমার শ্রেণির পরীক্ষায় ফিরুন', 'Back to My Class Exams')}
             </Link>
           </div>
-        ) : existingAttempt?.status === 'submitted' && !activeAttempt ? (
-          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-4">
-            <CheckCircle2 className="w-8 h-8 mx-auto text-[#203A32] dark:text-[#D8B878]" />
-            <h2 className="font-display text-lg font-bold">
-              {t('আপনি ইতিমধ্যে এই পরীক্ষাটি সম্পন্ন করেছেন', 'You have already submitted this exam')}
-            </h2>
-            <Link
-              to="/results"
-              className="inline-flex items-center px-4 py-2.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-sm font-semibold"
-            >
-              {t('ফলাফল দেখুন', 'View Results')}
-            </Link>
+        ) : customRunPhase === 'review' && customSummary ? (
+          <div className="space-y-6">
+            <section className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-xl font-bold">
+                    {t('পরীক্ষার ফলাফল ও সমাধান', 'Exam Score & Answer Review')}
+                  </h2>
+                  <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65 font-mono tabular-nums">
+                    {examQuestions.length} MCQ · +{customSummary.xp} XP · {t('নেগেটিভ', 'Neg')}:{' '}
+                    {activeExam.negativeMarkingPerWrong}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomRunPhase('off');
+                      setHasAcceptedInstructions(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold min-h-[38px]"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('প্রশ্ন সংখ্যা বদলে আবার দিন', 'Adjust Count & Retake')}</span>
+                  </button>
+                  <Link
+                    to="/exams"
+                    className="px-4 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+                  >
+                    {t('সব পরীক্ষা', 'All Exams')}
+                  </Link>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                <div className="p-3.5 rounded-lg bg-[#F7F5F0] dark:bg-[#101714]">
+                  <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">{t('মোট স্কোর', 'Score')}</p>
+                  <p className="font-mono text-xl font-bold tabular-nums">
+                    {customSummary.score} / {examQuestions.length}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-lg bg-[#F7F5F0] dark:bg-[#101714]">
+                  <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">{t('সঠিক', 'Correct')}</p>
+                  <p className="font-mono text-xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                    {customSummary.correct}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-lg bg-[#F7F5F0] dark:bg-[#101714]">
+                  <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">{t('ভুল', 'Wrong')}</p>
+                  <p className="font-mono text-xl font-bold text-red-700 dark:text-red-400 tabular-nums">
+                    {customSummary.wrong}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-lg bg-[#F7F5F0] dark:bg-[#101714]">
+                  <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">{t('অনুত্তরিত', 'Skipped')}</p>
+                  <p className="font-mono text-xl font-bold tabular-nums">{customSummary.unanswered}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div className="p-3.5 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#202824]/10 dark:border-white/10 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                    <Trophy className="w-4 h-4 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+                    {t('মেরিট র‍্যাংক', 'Rank')}
+                  </span>
+                  <span className="font-mono text-sm font-bold tabular-nums">
+                    #{customSummary.rank} / {customSummary.totalCohort}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#202824]/10 dark:border-white/10 flex items-center justify-between">
+                  <span className="text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70">{t('স্কিল পয়েন্ট', 'Skill Points')}</span>
+                  <span className="font-mono text-sm font-bold text-[#203A32] dark:text-[#D8B878] tabular-nums">
+                    +{customSummary.skillPointsEarned}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#202824]/10 dark:border-white/10 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                    <Coins className="w-4 h-4 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+                    {t('স্টাডি কয়েন', 'Coins')}
+                  </span>
+                  <span className="font-mono text-sm font-bold tabular-nums">+{customSummary.coinsEarned}</span>
+                </div>
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              {examQuestions.map((q, i) => {
+                const userAns = answers[q.id];
+                const isCorrect = userAns === q.correctIndex;
+                return (
+                  <article
+                    key={q.id}
+                    className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="font-medium text-sm sm:text-base">
+                        {i + 1}. {q.questionText}
+                      </h3>
+                      {isCorrect ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                          <CheckCircle2 className="w-4 h-4" />
+                          {t('সঠিক', 'Correct')}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-400 shrink-0">
+                          <XCircle className="w-4 h-4" />
+                          {userAns === undefined ? t('উত্তর নেই', 'Skipped') : t('ভুল', 'Wrong')}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#202824]/75 dark:text-[#F2EFE9]/75">
+                      <strong>{t('সঠিক উত্তর', 'Correct')}:</strong> {q.options[q.correctIndex]}
+                      {userAns !== undefined && !isCorrect && (
+                        <>
+                          {' · '}
+                          <strong>{t('আপনার উত্তর', 'Yours')}:</strong> {q.options[userAns]}
+                        </>
+                      )}
+                    </p>
+                    {q.explanation && (
+                      <p className="text-xs sm:text-sm text-[#202824]/80 dark:text-[#F2EFE9]/80 bg-[#F7F5F0] dark:bg-[#101714] p-3 rounded-lg">
+                        {q.explanation}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRunnerAskAiPayload({
+                          questionText: q.questionText,
+                          options: q.options,
+                          correctAnswer: q.options[q.correctIndex],
+                          selectedAnswer: userAns !== undefined ? q.options[userAns] : undefined,
+                          subject: activeExam.title,
+                          contextType: 'mcq',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('AI দিয়ে বুঝুন', 'Explain with AI')}</span>
+                    </button>
+                  </article>
+                );
+              })}
+            </section>
+            <AskAiModal payload={runnerAskAiPayload} onClose={() => setRunnerAskAiPayload(null)} />
           </div>
-        ) : !hasAcceptedInstructions || !activeAttempt ? (
+        ) : existingAttempt?.status === 'submitted' && !activeAttempt && customRunPhase === 'off' ? (
+          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-5 max-w-xl mx-auto">
+            <CheckCircle2 className="w-8 h-8 mx-auto text-[#203A32] dark:text-[#D8B878]" />
+            <div className="space-y-1.5">
+              <h2 className="font-display text-lg font-bold">
+                {t('আপনি ইতিমধ্যে অফিশিয়াল পরীক্ষাটি সম্পন্ন করেছেন', 'You have already submitted this official exam')}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                {t(
+                  `আপনি চাইলে ফলাফল দেখতে পারেন অথবা প্রশ্ন সংখ্যা (${officialCount}টি থেকে ১–${maxPoolCount}টি) কমিয়ে/বাড়িয়ে আবার প্র্যাকটিস পরীক্ষা দিতে পারেন।`,
+                  `View your official result or retake with a custom MCQ count (1–${maxPoolCount}).`
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {presetCounts.map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  onClick={() => setCustomQuestionCount(cnt)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors ${
+                    selectedCount === cnt
+                      ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                      : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/15 dark:border-white/15'
+                  }`}
+                >
+                  {cnt} MCQ
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to="/results"
+                className="inline-flex items-center px-4 py-2.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-sm font-semibold"
+              >
+                {t('অফিশিয়াল ফলাফল দেখুন', 'View Official Results')}
+              </Link>
+              <button
+                type="button"
+                onClick={() => startCustomCountSession(selectedCount)}
+                className="inline-flex items-center px-4 py-2.5 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 text-sm font-semibold text-[#203A32] dark:text-[#D8B878]"
+              >
+                {t(`${selectedCount}টি MCQ দিয়ে রি-প্র্যাকটিস`, `Retake with ${selectedCount} MCQs`)}
+              </button>
+            </div>
+          </div>
+        ) : (!hasAcceptedInstructions || (!activeAttempt && customRunPhase === 'off')) ? (
           <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
             <h2 className="font-display text-xl font-bold">{activeExam.title}</h2>
             <div className="grid grid-cols-3 gap-3 text-center">
               <div className="p-3 rounded-lg bg-[#F7F5F0] dark:bg-[#101714]">
                 <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">{t('প্রশ্ন', 'Questions')}</p>
-                <p className="font-mono text-lg font-semibold tabular-nums">{examQuestions.length}</p>
+                <p className="font-mono text-lg font-semibold tabular-nums">{selectedCount}</p>
               </div>
               <div className="p-3 rounded-lg bg-[#F7F5F0] dark:bg-[#101714]">
                 <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">{t('সময়', 'Minutes')}</p>
-                <p className="font-mono text-lg font-semibold tabular-nums">{activeExam.durationMinutes}</p>
+                <p className="font-mono text-lg font-semibold tabular-nums">{effectiveMinutes}</p>
               </div>
               <div className="p-3 rounded-lg bg-[#F7F5F0] dark:bg-[#101714]">
                 <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">{t('পূর্ণমান', 'Total Marks')}</p>
-                <p className="font-mono text-lg font-semibold tabular-nums">{activeExam.totalMarks}</p>
+                <p className="font-mono text-lg font-semibold tabular-nums">{effectiveTotalMarks}</p>
               </div>
             </div>
+
+            {existingAttempt?.status !== 'in_progress' && (
+              <div className="rounded-xl border border-[#203A32]/15 dark:border-[#D8B878]/25 bg-[#F7F5F0] dark:bg-[#101714] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878]">
+                    {t('প্রশ্ন সংখ্যা সিলেক্ট / বাড়ান / কমান', 'Select, Increase, or Decrease MCQ Count')}
+                  </span>
+                  <span className="font-mono text-[11px] text-[#202824]/65 dark:text-[#F2EFE9]/65">
+                    {t(`অফিশিয়াল: ${officialCount}টি · সর্বোচ্চ: ${maxPoolCount}টি`, `Official: ${officialCount} · Max pool: ${maxPoolCount}`)}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="inline-flex items-center rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D]">
+                    <button
+                      type="button"
+                      aria-label={t('প্রশ্ন সংখ্যা কমান', 'Decrease question count')}
+                      disabled={selectedCount <= 1}
+                      onClick={() => setCustomQuestionCount(Math.max(1, selectedCount - 1))}
+                      className="p-2.5 text-[#203A32] dark:text-[#D8B878] disabled:opacity-35"
+                    >
+                      <Minus className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={maxPoolCount}
+                      aria-label={t('এমসিকিউ সংখ্যা', 'MCQ count')}
+                      value={selectedCount}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (!Number.isNaN(val)) {
+                          setCustomQuestionCount(Math.max(1, Math.min(maxPoolCount, Math.round(val))));
+                        }
+                      }}
+                      className="w-16 text-center font-mono text-sm font-bold bg-transparent focus:outline-none tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      aria-label={t('প্রশ্ন সংখ্যা বাড়ান', 'Increase question count')}
+                      disabled={selectedCount >= maxPoolCount}
+                      onClick={() => setCustomQuestionCount(Math.min(maxPoolCount, selectedCount + 1))}
+                      className="p-2.5 text-[#203A32] dark:text-[#D8B878] disabled:opacity-35"
+                    >
+                      <Plus className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {presetCounts.map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => setCustomQuestionCount(cnt)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-mono font-semibold border transition-colors ${
+                          selectedCount === cnt
+                            ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                            : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/15 dark:border-white/15'
+                        }`}
+                      >
+                        {cnt === officialCount ? t(`অফিশিয়াল (${cnt})`, `Official (${cnt})`) : cnt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                  {isCustomAdjusted
+                    ? t(
+                        `কাস্টম সংখ্যা মোড: ${selectedCount}টি MCQ · আনুপাতিক সময় ${effectiveMinutes} মিনিট · তাৎক্ষণিক ফলাফল ও সমাধান পাবেন।`,
+                        `Custom count mode: ${selectedCount} MCQs · Proportional timer (${effectiveMinutes} min) with instant review.`
+                      )
+                    : t(
+                        `অফিশিয়াল মডেল টেস্ট মোড: প্রতিবার নির্ধারিত ${officialCount}টি প্রশ্নই থাকবে।`,
+                        `Official model test mode: consistently delivers all ${officialCount} configured MCQs.`
+                      )}
+                </p>
+              </div>
+            )}
 
             <div className="space-y-1.5 text-sm text-[#202824]/80 dark:text-[#F2EFE9]/80">
               <p className="font-semibold">{t('পরীক্ষার নির্দেশনা', 'Exam Instructions')}</p>
@@ -443,7 +991,9 @@ export function ExamsPage() {
             >
               {existingAttempt?.status === 'in_progress'
                 ? t('পরীক্ষা পুনরায় চালু করুন', 'Resume Exam')
-                : t('পরীক্ষা শুরু করুন', 'Start Exam Now')}
+                : isCustomAdjusted
+                ? t(`${selectedCount}টি MCQ নিয়ে পরীক্ষা শুরু করুন`, `Start Test with ${selectedCount} MCQs`)
+                : t(`পরীক্ষা শুরু করুন (${officialCount}টি MCQ)`, `Start Official Exam (${officialCount} MCQs)`)}
             </button>
           </div>
         ) : (
@@ -725,6 +1275,7 @@ export function ExamsPage() {
                   <p className="text-xs text-[#315B4D] dark:text-[#D8B878]">
                     {catMeta ? t(catMeta.bn, catMeta.en) : 'Subject'} ·{' '}
                     {subj ? (lang === 'bn' ? subj.nameBn : subj.nameEn) : exam.subjectId} ·{' '}
+                    {exam.questionIds.length || exam.totalMarks} {t('টি MCQ', 'MCQs')} ·{' '}
                     {exam.durationMinutes} {t('মিনিট', 'min')} · {exam.totalMarks} {t('নম্বর', 'marks')}
                   </p>
                   <h2 className="font-display text-lg font-semibold">{exam.title}</h2>
@@ -811,13 +1362,24 @@ export function ResultsPage() {
   const handleViewBreakdown = async (exam: Exam) => {
     setSelectedExamId(exam.id);
     if (!questionsByExam[exam.id]) {
-      const allQs = await fetchMcqQuestions({ subjectId: exam.subjectId });
-      const ordered = exam.questionIds
-        .map((id) => allQs.find((q) => q.id === id))
+      const subjectQs = await fetchMcqQuestions({ subjectId: exam.subjectId });
+      let ordered = exam.questionIds
+        .map((id) => subjectQs.find((q) => q.id === id))
         .filter((q): q is McqQuestion => Boolean(q));
+
+      if (ordered.length < exam.questionIds.length) {
+        const fullBank = await fetchMcqQuestions();
+        const fullMap = new Map<string, McqQuestion>();
+        fullBank.forEach((q) => fullMap.set(q.id, q));
+        subjectQs.forEach((q) => fullMap.set(q.id, q));
+        ordered = exam.questionIds
+          .map((id) => fullMap.get(id))
+          .filter((q): q is McqQuestion => Boolean(q));
+      }
+
       setQuestionsByExam((prev) => ({
         ...prev,
-        [exam.id]: ordered.length > 0 ? ordered : allQs,
+        [exam.id]: ordered.length > 0 ? ordered : subjectQs,
       }));
     }
   };

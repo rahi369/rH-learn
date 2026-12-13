@@ -10,6 +10,8 @@ import {
   Flag,
   History,
   ListOrdered,
+  Minus,
+  Plus,
   RotateCcw,
   Search,
   Shuffle,
@@ -24,6 +26,11 @@ import { ReportIssueModal } from '../../components/ReportIssueModal';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { ALL_CLASS_OPTIONS } from '../../data/schoolCurriculumPack';
+import {
+  ALL_BANGLADESH_BOARDS,
+  LAST_TEN_YEARS,
+  parseBoardAndYearFromSource,
+} from '../../data/tenYearBoardMcqPack';
 import {
   fetchChapters,
   fetchLeaderboard,
@@ -65,7 +72,11 @@ export function McqPracticePage() {
   const [classFilter, setClassFilter] = useState<string>('all');
   const [groupFilter, setGroupFilter] = useState<HscGroupId | 'all'>('all');
   const [showAllYears, setShowAllYears] = useState(false);
-  const [sourceFilter, setSourceFilter] = useState<QuestionSourceCategory>('all');
+  const [sourceFilter, setSourceFilter] = useState<QuestionSourceCategory>(
+    searchParams.get('board') || searchParams.get('year') ? 'board' : 'all'
+  );
+  const [boardFilter, setBoardFilter] = useState<string>(searchParams.get('board') || 'all');
+  const [yearFilter, setYearFilter] = useState<string>(searchParams.get('year') || 'all');
   const [selectedSubject, setSelectedSubject] = useState<string>(
     searchParams.get('subject') || 'all'
   );
@@ -73,8 +84,11 @@ export function McqPracticePage() {
     searchParams.get('chapter') || 'all'
   );
   const [difficulty, setDifficulty] = useState<DifficultyLevel | 'all'>('all');
+  const [sessionLimit, setSessionLimit] = useState<number>(25);
+  const [useAllMatched, setUseAllMatched] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'practice' | 'browse'>('practice');
+  const [browseLimit, setBrowseLimit] = useState<number>(40);
   const [timedMode, setTimedMode] = useState<boolean>(true);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
   const [sessionStartMs, setSessionStartMs] = useState<number>(Date.now());
@@ -285,6 +299,11 @@ export function McqPracticePage() {
     if (selectedChapter !== 'all' && q.chapterId !== selectedChapter) return false;
     if (difficulty !== 'all' && q.difficulty !== difficulty) return false;
     if (sourceFilter !== 'all' && classifyQuestionSource(q.source) !== sourceFilter) return false;
+    if (boardFilter !== 'all' || yearFilter !== 'all') {
+      const parsed = parseBoardAndYearFromSource(q.source);
+      if (boardFilter !== 'all' && parsed.board !== boardFilter) return false;
+      if (yearFilter !== 'all' && String(parsed.year || '') !== yearFilter) return false;
+    }
     const kw = searchQuery.trim().toLowerCase();
     if (kw) {
       const hay = `${q.questionText} ${q.source} ${q.explanation} ${q.options.join(' ')}`.toLowerCase();
@@ -292,6 +311,21 @@ export function McqPracticePage() {
     }
     return true;
   });
+
+  useEffect(() => {
+    setBrowseLimit(40);
+  }, [
+    classFilter,
+    groupFilter,
+    showAllYears,
+    sourceFilter,
+    boardFilter,
+    yearFilter,
+    selectedSubject,
+    selectedChapter,
+    difficulty,
+    searchQuery,
+  ]);
 
   const finishAndSaveSession = useCallback(async () => {
     setSessionFinished(true);
@@ -483,6 +517,10 @@ export function McqPracticePage() {
     return () => window.clearInterval(timer);
   }, [timedMode, sessionFinished, sessionQuestions.length, viewMode]);
 
+  const effectivePracticeCount = useAllMatched
+    ? filteredQuestionsPool.length
+    : Math.max(1, Math.min(filteredQuestionsPool.length, sessionLimit));
+
   const startSession = (overrideList?: McqQuestion[], overrideMode?: 'sequential' | 'random' | 'wrong_review') => {
     let pool = overrideList ?? filteredQuestionsPool;
 
@@ -492,6 +530,10 @@ export function McqPracticePage() {
       pool = pool.filter((q) => wrongSet.has(q.id));
     } else if (effectiveMode === 'random') {
       pool = [...pool].sort(() => Math.random() - 0.5);
+    }
+
+    if (!overrideList && !useAllMatched && pool.length > 0) {
+      pool = pool.slice(0, Math.max(1, Math.min(pool.length, sessionLimit)));
     }
 
     setViewMode('practice');
@@ -700,7 +742,7 @@ export function McqPracticePage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <select
               value={selectedSubject}
               onChange={(e) => {
@@ -745,6 +787,40 @@ export function McqPracticePage() {
               <option value="hard">{t('কঠিন', 'Hard')}</option>
             </select>
 
+            <select
+              value={boardFilter}
+              onChange={(e) => {
+                setBoardFilter(e.target.value);
+                if (e.target.value !== 'all' && sourceFilter === 'all') {
+                  setSourceFilter('board');
+                }
+              }}
+              aria-label={t('শিক্ষা বোর্ড', 'Board')}
+              className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+            >
+              <option value="all">{t('সকল ১১টি বোর্ড', 'All 11 Boards')}</option>
+              {ALL_BANGLADESH_BOARDS.map((b) => (
+                <option key={b} value={b}>{b} Board</option>
+              ))}
+            </select>
+
+            <select
+              value={yearFilter}
+              onChange={(e) => {
+                setYearFilter(e.target.value);
+                if (e.target.value !== 'all' && sourceFilter === 'all') {
+                  setSourceFilter('board');
+                }
+              }}
+              aria-label={t('সাল (২০১৫–২০২৪)', 'Year (2015–2024)')}
+              className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-mono"
+            >
+              <option value="all">{t('সকল ১০ বছর (২০১৫–২০২৪)', 'All 10 Years (2015–2024)')}</option>
+              {LAST_TEN_YEARS.map((yr) => (
+                <option key={yr} value={yr}>{yr}</option>
+              ))}
+            </select>
+
             <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#202824]/10 dark:border-white/10">
               <button
                 type="button"
@@ -782,6 +858,92 @@ export function McqPracticePage() {
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t('ভুল', 'Wrong')}</span>
               </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
+                {t('MCQ সংখ্যা:', 'MCQs in session:')}
+              </span>
+              <div className="inline-flex items-center rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714]">
+                <button
+                  type="button"
+                  aria-label={t('প্রশ্ন সংখ্যা কমান', 'Decrease session count')}
+                  disabled={!useAllMatched && sessionLimit <= 1}
+                  onClick={() => {
+                    setUseAllMatched(false);
+                    setSessionLimit((n) => Math.max(1, n - 1));
+                  }}
+                  className="px-2.5 py-1.5 text-[#203A32] dark:text-[#D8B878] disabled:opacity-35"
+                >
+                  <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.max(1, filteredQuestionsPool.length || 100)}
+                  aria-label={t('সেশন MCQ সংখ্যা', 'Session MCQ count')}
+                  value={useAllMatched ? filteredQuestionsPool.length : sessionLimit}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (!Number.isNaN(v)) {
+                      setUseAllMatched(false);
+                      setSessionLimit(
+                        Math.max(1, Math.min(Math.max(1, filteredQuestionsPool.length || 100), Math.round(v)))
+                      );
+                    }
+                  }}
+                  className="w-14 text-center font-mono text-xs font-bold bg-transparent focus:outline-none tabular-nums"
+                />
+                <button
+                  type="button"
+                  aria-label={t('প্রশ্ন সংখ্যা বাড়ান', 'Increase session count')}
+                  disabled={
+                    useAllMatched ||
+                    (filteredQuestionsPool.length > 0 && sessionLimit >= filteredQuestionsPool.length)
+                  }
+                  onClick={() => {
+                    setUseAllMatched(false);
+                    setSessionLimit((n) =>
+                      Math.min(Math.max(1, filteredQuestionsPool.length || 100), n + 1)
+                    );
+                  }}
+                  className="px-2.5 py-1.5 text-[#203A32] dark:text-[#D8B878] disabled:opacity-35"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {[5, 10, 15, 20, 25, 30].map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => {
+                      setUseAllMatched(false);
+                      setSessionLimit(cnt);
+                    }}
+                    className={`px-2 py-1 rounded text-[11px] font-mono font-semibold border ${
+                      !useAllMatched && sessionLimit === cnt
+                        ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                        : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/15 dark:border-white/15'
+                    }`}
+                  >
+                    {cnt}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setUseAllMatched(true)}
+                  className={`px-2.5 py-1 rounded text-[11px] font-mono font-semibold border ${
+                    useAllMatched
+                      ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                      : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/15 dark:border-white/15'
+                  }`}
+                >
+                  {t(`সব (${filteredQuestionsPool.length})`, `All (${filteredQuestionsPool.length})`)}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -824,7 +986,7 @@ export function McqPracticePage() {
               </div>
 
               <span className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65 font-mono tabular-nums">
-                {t(`${filteredQuestionsPool.length}টি প্রশ্ন`, `${filteredQuestionsPool.length} matched`)}
+                {t(`${filteredQuestionsPool.length}টি উপলব্ধ`, `${filteredQuestionsPool.length} matched`)}
               </span>
 
               <button
@@ -833,7 +995,10 @@ export function McqPracticePage() {
                 onClick={() => startSession()}
                 className="px-4 py-2.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-sm font-semibold min-h-[40px] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
-                {t('অনুশীলন শুরু করুন', 'Start Practice Session')}
+                {t(
+                  `অনুশীলন শুরু করুন (${effectivePracticeCount}টি)`,
+                  `Start Practice (${effectivePracticeCount})`
+                )}
               </button>
             </div>
           </div>
@@ -889,6 +1054,8 @@ export function McqPracticePage() {
                 type="button"
                 onClick={() => {
                   setSourceFilter('all');
+                  setBoardFilter('all');
+                  setYearFilter('all');
                   setSelectedSubject('all');
                   setSelectedChapter('all');
                   setDifficulty('all');
@@ -902,7 +1069,7 @@ export function McqPracticePage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredQuestionsPool.slice(0, 40).map((q, idx) => {
+              {filteredQuestionsPool.slice(0, browseLimit).map((q, idx) => {
                 const isRevealed = revealedBrowseIds.has(q.id);
                 return (
                   <article
@@ -966,6 +1133,20 @@ export function McqPracticePage() {
                   </article>
                 );
               })}
+              {filteredQuestionsPool.length > browseLimit && (
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setBrowseLimit((prev) => prev + 40)}
+                    className="px-5 py-2.5 rounded-lg border border-[#203A32]/25 dark:border-[#D8B878]/35 bg-[#FFFFFF] dark:bg-[#17211D] text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:bg-[#203A32]/5"
+                  >
+                    {t(
+                      `আরও প্রশ্ন দেখুন (${browseLimit}/${filteredQuestionsPool.length})`,
+                      `Load More MCQs (${browseLimit}/${filteredQuestionsPool.length})`
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           )
         ) : sessionQuestions.length === 0 ? (
@@ -999,6 +1180,8 @@ export function McqPracticePage() {
                   type="button"
                   onClick={() => {
                     setSourceFilter('all');
+                    setBoardFilter('all');
+                    setYearFilter('all');
                     setSelectedSubject('all');
                     setSelectedChapter('all');
                     setDifficulty('all');

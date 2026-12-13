@@ -6,6 +6,8 @@ import {
   Coins,
   Flag,
   Loader2,
+  Minus,
+  Plus,
   SlidersHorizontal,
   Sparkles,
   Trophy,
@@ -18,6 +20,11 @@ import { useAuth } from '../../context/AuthContext';
 import { postAiJson } from '../../services/aiClient';
 import { ALL_CLASS_OPTIONS } from '../../data/schoolCurriculumPack';
 import {
+  ALL_BANGLADESH_BOARDS,
+  LAST_TEN_YEARS,
+  parseBoardAndYearFromSource,
+} from '../../data/tenYearBoardMcqPack';
+import {
   fetchChapters,
   fetchCustomExamResults,
   fetchLeaderboard,
@@ -29,8 +36,10 @@ import {
 import {
   academicYearToClassId,
   awardStudySession,
+  classifyQuestionSource,
   isJuniorClass,
   matchesStudentClassAndGroup,
+  QuestionSourceCategory,
 } from '../../services/studyExtrasService';
 import { Chapter, CustomExamRecord, DifficultyLevel, HscGroupId, LeaderboardProfile, McqQuestion, Subject } from '../../types';
 
@@ -49,11 +58,20 @@ export function CustomExamPage() {
     searchParams.get('mode') === 'ai' ? 'ai' : 'bank'
   );
   const [showAllYears, setShowAllYears] = useState(false);
-  const [selectedSubject, setSelectedSubject] = useState<string>('all');
-  const [selectedChapter, setSelectedChapter] = useState<string>('all');
+  const [selectedSubject, setSelectedSubject] = useState<string>(
+    searchParams.get('subject') || 'all'
+  );
+  const [selectedChapter, setSelectedChapter] = useState<string>(
+    searchParams.get('chapter') || 'all'
+  );
+  const [sourceCategory, setSourceCategory] = useState<QuestionSourceCategory>(
+    searchParams.get('board') || searchParams.get('year') ? 'board' : 'all'
+  );
+  const [boardFilter, setBoardFilter] = useState<string>(searchParams.get('board') || 'all');
+  const [yearFilter, setYearFilter] = useState<string>(searchParams.get('year') || 'all');
   const [difficulty, setDifficulty] = useState<DifficultyLevel | 'all'>('all');
-  const [questionCount, setQuestionCount] = useState<number>(5);
-  const [durationMinutes, setDurationMinutes] = useState<number>(10);
+  const [questionCount, setQuestionCount] = useState<number>(15);
+  const [durationMinutes, setDurationMinutes] = useState<number>(15);
   const [negativeMark, setNegativeMark] = useState<number>(0.25);
   const [customAiTopic, setCustomAiTopic] = useState<string>('');
   const [examTitle, setExamTitle] = useState<string>('');
@@ -158,15 +176,34 @@ export function CustomExamPage() {
     [chapters, visibleSubjectIdSet]
   );
 
-  const scopedBankPoolCount = useMemo(() => {
+  const filteredBankPool = useMemo(() => {
     return bankQuestions.filter((q) => {
       if (!visibleSubjectIdSet.has(q.subjectId)) return false;
       if (selectedSubject !== 'all' && q.subjectId !== selectedSubject) return false;
       if (selectedChapter !== 'all' && q.chapterId !== selectedChapter) return false;
       if (difficulty !== 'all' && q.difficulty !== difficulty) return false;
+      if (sourceCategory !== 'all' && classifyQuestionSource(q.source) !== sourceCategory) {
+        return false;
+      }
+      if (boardFilter !== 'all' || yearFilter !== 'all') {
+        const parsed = parseBoardAndYearFromSource(q.source);
+        if (boardFilter !== 'all' && parsed.board !== boardFilter) return false;
+        if (yearFilter !== 'all' && String(parsed.year || '') !== yearFilter) return false;
+      }
       return true;
-    }).length;
-  }, [bankQuestions, visibleSubjectIdSet, selectedSubject, selectedChapter, difficulty]);
+    });
+  }, [
+    bankQuestions,
+    visibleSubjectIdSet,
+    selectedSubject,
+    selectedChapter,
+    difficulty,
+    sourceCategory,
+    boardFilter,
+    yearFilter,
+  ]);
+
+  const scopedBankPoolCount = filteredBankPool.length;
 
   useEffect(() => {
     if (selectedSubject !== 'all' && visibleSubjects.length > 0 && !visibleSubjectIdSet.has(selectedSubject)) {
@@ -210,13 +247,7 @@ export function CustomExamPage() {
     setErrorMsg(null);
 
     if (sourceMode === 'bank') {
-      const pool = bankQuestions.filter((q) => {
-        if (!visibleSubjectIdSet.has(q.subjectId)) return false;
-        if (selectedSubject !== 'all' && q.subjectId !== selectedSubject) return false;
-        if (selectedChapter !== 'all' && q.chapterId !== selectedChapter) return false;
-        if (difficulty !== 'all' && q.difficulty !== difficulty) return false;
-        return true;
-      });
+      const pool = filteredBankPool;
       if (pool.length === 0) {
         setErrorMsg(
           t(
@@ -226,7 +257,9 @@ export function CustomExamPage() {
         );
         return;
       }
-      const chosen = [...pool].sort(() => Math.random() - 0.5).slice(0, questionCount);
+      const chosen = [...pool]
+        .sort(() => Math.random() - 0.5)
+        .slice(0, Math.max(1, Math.min(pool.length, questionCount)));
       beginRunner(chosen);
       return;
     }
@@ -256,7 +289,7 @@ export function CustomExamPage() {
         subject: subjName,
         chapter: chapName,
         difficulty: difficulty === 'all' ? 'mixed' : difficulty,
-        count: Math.min(15, Math.max(3, questionCount)),
+        count: Math.min(30, Math.max(1, questionCount)),
         language: lang,
       });
       const nowIso = new Date().toISOString();
@@ -608,32 +641,199 @@ export function CustomExamPage() {
                 </select>
               </div>
 
+              {sourceMode === 'bank' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium mb-1.5">{t('প্রশ্নের উৎস', 'Question Source')}</label>
+                    <select
+                      value={sourceCategory}
+                      onChange={(e) => setSourceCategory(e.target.value as QuestionSourceCategory)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+                    >
+                      <option value="all">{t('সকল উৎস (বোর্ড + পাঠ্যবই)', 'All Sources')}</option>
+                      <option value="board">{t('১০ বছরের বোর্ড প্রশ্ন', '10-Year Board Archive')}</option>
+                      <option value="textbook">{t('পাঠ্যবই অনুশীলনী', 'Textbook Exercise')}</option>
+                      <option value="college">{t('কলেজ/স্কুল টেস্ট', 'College/School Test')}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium mb-1.5">{t('শিক্ষা বোর্ড', 'Education Board')}</label>
+                    <select
+                      value={boardFilter}
+                      onChange={(e) => {
+                        setBoardFilter(e.target.value);
+                        if (e.target.value !== 'all' && sourceCategory === 'all') {
+                          setSourceCategory('board');
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+                    >
+                      <option value="all">{t('সকল ১১টি বোর্ড', 'All 11 Boards')}</option>
+                      {ALL_BANGLADESH_BOARDS.map((b) => (
+                        <option key={b} value={b}>{b} Board</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium mb-1.5">{t('বোর্ড সাল (২০১৫–২০২৪)', 'Board Year (2015–2024)')}</label>
+                    <select
+                      value={yearFilter}
+                      onChange={(e) => {
+                        setYearFilter(e.target.value);
+                        if (e.target.value !== 'all' && sourceCategory === 'all') {
+                          setSourceCategory('board');
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-mono"
+                    >
+                      <option value="all">{t('সকল ১০ বছর (২০১৫–২০২৪)', 'All 10 Years (2015–2024)')}</option>
+                      {LAST_TEN_YEARS.map((yr) => (
+                        <option key={yr} value={yr}>{yr}</option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+
               <div>
-                <label className="block text-xs font-medium mb-1.5">{t('প্রশ্ন সংখ্যা', 'Questions')}</label>
-                <select
-                  value={questionCount}
-                  onChange={(e) => setQuestionCount(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-mono"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  {sourceMode === 'bank' && <option value={25}>25</option>}
-                </select>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-medium">{t('প্রশ্ন সংখ্যা (বাড়ান / কমান)', 'MCQ Count (+/-)')}</label>
+                  <span className="font-mono text-[11px] text-[#202824]/60 dark:text-[#F2EFE9]/60">
+                    {sourceMode === 'ai'
+                      ? t('১–৩০টি', '1–30')
+                      : t(`সর্বোচ্চ ${Math.max(1, Math.min(100, scopedBankPoolCount || 100))}`, `Max ${Math.max(1, Math.min(100, scopedBankPoolCount || 100))}`)}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714]">
+                    <button
+                      type="button"
+                      aria-label={t('প্রশ্ন সংখ্যা কমান', 'Decrease question count')}
+                      disabled={questionCount <= 1}
+                      onClick={() => setQuestionCount((c) => Math.max(1, c - 1))}
+                      className="px-3 py-2.5 text-[#203A32] dark:text-[#D8B878] disabled:opacity-35"
+                    >
+                      <Minus className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={sourceMode === 'ai' ? 30 : Math.max(1, Math.min(100, scopedBankPoolCount || 100))}
+                      aria-label={t('প্রশ্ন সংখ্যা', 'Question count')}
+                      value={questionCount}
+                      onChange={(e) => {
+                        const maxCap =
+                          sourceMode === 'ai'
+                            ? 30
+                            : Math.max(1, Math.min(100, scopedBankPoolCount || 100));
+                        const v = Number(e.target.value);
+                        if (!Number.isNaN(v)) {
+                          setQuestionCount(Math.max(1, Math.min(maxCap, Math.round(v))));
+                        }
+                      }}
+                      className="w-full text-center font-mono text-sm font-bold bg-transparent focus:outline-none tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      aria-label={t('প্রশ্ন সংখ্যা বাড়ান', 'Increase question count')}
+                      disabled={
+                        questionCount >=
+                        (sourceMode === 'ai' ? 30 : Math.max(1, Math.min(100, scopedBankPoolCount || 100)))
+                      }
+                      onClick={() => {
+                        const maxCap =
+                          sourceMode === 'ai'
+                            ? 30
+                            : Math.max(1, Math.min(100, scopedBankPoolCount || 100));
+                        setQuestionCount((c) => Math.min(maxCap, c + 1));
+                      }}
+                      className="px-3 py-2.5 text-[#203A32] dark:text-[#D8B878] disabled:opacity-35"
+                    >
+                      <Plus className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {(sourceMode === 'ai' ? [5, 10, 15, 20, 25, 30] : [5, 10, 15, 20, 25, 30, 50]).map(
+                      (preset) => {
+                        const maxCap =
+                          sourceMode === 'ai'
+                            ? 30
+                            : Math.max(1, Math.min(100, scopedBankPoolCount || 100));
+                        if (preset > maxCap && sourceMode === 'bank' && scopedBankPoolCount > 0) return null;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setQuestionCount(Math.min(maxCap, preset))}
+                            className={`px-2 py-1 rounded text-[11px] font-mono font-semibold border ${
+                              questionCount === preset
+                                ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                                : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/15 dark:border-white/15'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div>
                 <label className="block text-xs font-medium mb-1.5">{t('সময় (মিনিট)', 'Duration (min)')}</label>
-                <select
-                  value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-mono"
-                >
-                  <option value={5}>5 min</option>
-                  <option value={10}>10 min</option>
-                  <option value={15}>15 min</option>
-                  <option value={25}>25 min</option>
-                </select>
+                <div className="space-y-2">
+                  <div className="flex items-center rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714]">
+                    <button
+                      type="button"
+                      aria-label={t('সময় কমান', 'Decrease duration')}
+                      disabled={durationMinutes <= 1}
+                      onClick={() => setDurationMinutes((m) => Math.max(1, m - 1))}
+                      className="px-3 py-2.5 text-[#203A32] dark:text-[#D8B878] disabled:opacity-35"
+                    >
+                      <Minus className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={180}
+                      aria-label={t('সময় (মিনিট)', 'Duration in minutes')}
+                      value={durationMinutes}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (!Number.isNaN(v)) setDurationMinutes(Math.max(1, Math.min(180, Math.round(v))));
+                      }}
+                      className="w-full text-center font-mono text-sm font-bold bg-transparent focus:outline-none tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      aria-label={t('সময় বাড়ান', 'Increase duration')}
+                      disabled={durationMinutes >= 180}
+                      onClick={() => setDurationMinutes((m) => Math.min(180, m + 1))}
+                      className="px-3 py-2.5 text-[#203A32] dark:text-[#D8B878] disabled:opacity-35"
+                    >
+                      <Plus className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {[5, 10, 15, 20, 25, 30, 45, 60].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setDurationMinutes(m)}
+                        className={`px-2 py-1 rounded text-[11px] font-mono font-semibold border ${
+                          durationMinutes === m
+                            ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                            : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/15 dark:border-white/15'
+                        }`}
+                      >
+                        {m}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div>
@@ -645,6 +845,7 @@ export function CustomExamPage() {
                 >
                   <option value={0}>{t('০ (কোনো নেগেটিভ নেই)', '0 (None)')}</option>
                   <option value={0.25}>{t('০.২৫ প্রতি ভুল উত্তরে', '0.25 per wrong')}</option>
+                  <option value={0.5}>{t('০.৫০ প্রতি ভুল উত্তরে', '0.50 per wrong')}</option>
                 </select>
               </div>
             </div>

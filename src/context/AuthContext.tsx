@@ -274,9 +274,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       handleFirestoreError(error, OperationType.GET, userPath);
     }
 
+    const refreshVerifiedClaim = async (): Promise<boolean> => {
+      try {
+        const tokenRes = await user.getIdTokenResult();
+        if (tokenRes?.claims?.email_verified) return true;
+        if (user.emailVerified) {
+          await user.getIdToken(true);
+          const refreshed = await user.getIdTokenResult();
+          return Boolean(refreshed?.claims?.email_verified);
+        }
+      } catch {
+        // Ignore token refresh errors
+      }
+      return false;
+    };
+
     if (user.emailVerified && isBootstrappedAdminEmail(user.email)) {
       setAdminRole('super_admin');
-      void ensureStarterCurriculumSeededIfEmpty({ uid: user.uid, email: user.email || '' });
+      void refreshVerifiedClaim().then((hasClaim) => {
+        if (hasClaim) {
+          void ensureStarterCurriculumSeededIfEmpty({ uid: user.uid, email: user.email || '' });
+        }
+      });
       return;
     }
 
@@ -286,8 +305,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (roleSnap.exists()) {
           const role = (roleSnap.data().role as AdminRoleType) || null;
           setAdminRole(role);
-          if (role === 'super_admin' || role === 'admin' || role === 'content_manager') {
-            void ensureStarterCurriculumSeededIfEmpty({ uid: user.uid, email: user.email || '' });
+          if (role === 'super_admin' || role === 'admin') {
+            void refreshVerifiedClaim().then((hasClaim) => {
+              if (hasClaim) {
+                void ensureStarterCurriculumSeededIfEmpty({ uid: user.uid, email: user.email || '' });
+              }
+            });
           }
         } else {
           setAdminRole(null);

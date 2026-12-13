@@ -32,7 +32,7 @@ import {
   isJuniorClass,
   matchesStudentClassAndGroup,
 } from '../../services/studyExtrasService';
-import { Chapter, HscGroupId, LeaderboardProfile, McqQuestion, Subject } from '../../types';
+import { Chapter, DifficultyLevel, HscGroupId, LeaderboardProfile, McqQuestion, Subject } from '../../types';
 
 export function RapidPracticePage() {
   const { t, lang } = useLanguage();
@@ -48,6 +48,7 @@ export function RapidPracticePage() {
   const [groupFilter, setGroupFilter] = useState<HscGroupId | 'all'>('all');
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
   const [selectedChapter, setSelectedChapter] = useState<string>('all');
+  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyLevel | 'all'>('all');
   const [timerEnabled, setTimerEnabled] = useState<boolean>(true);
   const [questionCount, setQuestionCount] = useState<number>(10);
 
@@ -186,15 +187,19 @@ export function RapidPracticePage() {
     [chapters, visibleSubjectIdSet]
   );
 
-  const startBankRapid = () => {
-    setErrorMsg(null);
-    const pool = bankQuestions.filter((q) => {
+  const matchedPool = useMemo(() => {
+    return bankQuestions.filter((q) => {
       if (!visibleSubjectIdSet.has(q.subjectId)) return false;
       if (selectedSubject !== 'all' && q.subjectId !== selectedSubject) return false;
       if (selectedChapter !== 'all' && q.chapterId !== selectedChapter) return false;
+      if (difficultyFilter !== 'all' && q.difficulty !== difficultyFilter) return false;
       return true;
     });
-    if (pool.length === 0) {
+  }, [bankQuestions, visibleSubjectIdSet, selectedSubject, selectedChapter, difficultyFilter]);
+
+  const startBankRapid = () => {
+    setErrorMsg(null);
+    if (matchedPool.length === 0) {
       setErrorMsg(
         t(
           'এই অধ্যায়ে পর্যাপ্ত সংরক্ষিত প্রশ্ন নেই — নিচে "AI দিয়ে নতুন র‍্যাপিড সেট তৈরি করুন" বাটন চাপুন!',
@@ -203,7 +208,8 @@ export function RapidPracticePage() {
       );
       return;
     }
-    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, questionCount);
+    const target = Math.max(1, Math.min(questionCount, matchedPool.length));
+    const shuffled = [...matchedPool].sort(() => Math.random() - 0.5).slice(0, target);
     launchDeck(shuffled);
   };
 
@@ -572,14 +578,15 @@ export function RapidPracticePage() {
               </select>
 
               <select
-                value={questionCount}
-                onChange={(e) => setQuestionCount(Number(e.target.value))}
-                aria-label={t('প্রশ্ন সংখ্যা', 'Question Count')}
+                value={difficultyFilter}
+                onChange={(e) => setDifficultyFilter(e.target.value as DifficultyLevel | 'all')}
+                aria-label={t('কঠিন্য স্তর', 'Difficulty')}
                 className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
               >
-                <option value={5}>{t('৫টি প্রশ্ন', '5 Questions')}</option>
-                <option value={10}>{t('১০টি প্রশ্ন', '10 Questions')}</option>
-                <option value={15}>{t('১৫টি প্রশ্ন', '15 Questions')}</option>
+                <option value="all">{t('সকল কঠিন্য স্তর', 'All Difficulties')}</option>
+                <option value="easy">{t('সহজ (Easy)', 'Easy')}</option>
+                <option value="medium">{t('মধ্যম (Medium)', 'Medium')}</option>
+                <option value="hard">{t('উচ্চতর / বহুপদী (Hard)', 'Hard')}</option>
               </select>
 
               <button
@@ -594,6 +601,63 @@ export function RapidPracticePage() {
                 <Timer className="w-4 h-4" aria-hidden="true" />
                 <span>{timerEnabled ? t('২০ সে. টাইমার: চালু', '20s Timer: ON') : t('টাইমার: বন্ধ', 'Timer: OFF')}</span>
               </button>
+            </div>
+
+            <div className="rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 p-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-[#202824]/75 dark:text-[#F2EFE9]/75">
+                  {t('প্রশ্ন সংখ্যা:', 'Question Count:')}
+                </span>
+                <div className="inline-flex items-center rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D]">
+                  <button
+                    type="button"
+                    onClick={() => setQuestionCount((c) => Math.max(5, c - 5))}
+                    className="px-2.5 py-1.5 text-xs font-bold hover:bg-[#202824]/5 dark:hover:bg-white/10"
+                    aria-label={t('কমান', 'Decrease')}
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={Math.max(100, matchedPool.length)}
+                    value={questionCount}
+                    onChange={(e) => {
+                      const v = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(v)) setQuestionCount(Math.max(1, Math.min(200, v)));
+                    }}
+                    aria-label={t('প্রশ্ন সংখ্যা ইনপুট', 'Custom question count')}
+                    className="w-14 text-center font-mono text-xs font-bold bg-transparent py-1.5 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuestionCount((c) => Math.min(Math.max(100, matchedPool.length), c + 5))
+                    }
+                    className="px-2.5 py-1.5 text-xs font-bold hover:bg-[#202824]/5 dark:hover:bg-white/10"
+                    aria-label={t('বাড়ান', 'Increase')}
+                  >
+                    +
+                  </button>
+                </div>
+                {[5, 10, 15, 20, 25, 30, 50].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setQuestionCount(preset)}
+                    className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
+                      questionCount === preset
+                        ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                        : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <span className="font-mono text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
+                {t(`প্রশ্নব্যাংক পুল: ${matchedPool.length}টি MCQ`, `Bank Pool: ${matchedPool.length} MCQs`)}
+              </span>
             </div>
 
             <div className="space-y-2">

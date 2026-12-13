@@ -8,11 +8,12 @@ import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { WebSocket, WebSocketServer } from 'ws';
-import { HSC_MCQS_PACK, HSC_SUBJECTS_PACK } from './src/data/hscCurriculumPack.ts';
-import { SCHOOL_MCQS_PACK, SCHOOL_SUBJECTS_PACK } from './src/data/schoolCurriculumPack.ts';
+import { HSC_SUBJECTS_PACK } from './src/data/hscCurriculumPack.ts';
+import { SCHOOL_SUBJECTS_PACK } from './src/data/schoolCurriculumPack.ts';
+import { getExpandedMcqsPack } from './src/data/chapterBankExpansion.ts';
 import type { BattleRoomState, BattleRoomSummary } from './src/types/index.ts';
 
-const ALL_BATTLE_MCQS = [...HSC_MCQS_PACK, ...SCHOOL_MCQS_PACK];
+const ALL_BATTLE_MCQS = getExpandedMcqsPack();
 const ALL_BATTLE_SUBJECTS = [...HSC_SUBJECTS_PACK, ...SCHOOL_SUBJECTS_PACK];
 
 const PORT = Number(process.env.PORT || 3000);
@@ -468,6 +469,42 @@ async function generateAiBattleQuestions(
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
+
+  const allowedOrigins = new Set([
+    'https://rh-learn.n-edu.workers.dev',
+    'http://rh-learn.n-edu.workers.dev',
+  ]);
+  if (process.env.APP_URL) {
+    try {
+      allowedOrigins.add(new URL(process.env.APP_URL).origin);
+    } catch {
+      // ignore invalid APP_URL
+    }
+  }
+
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (
+      origin &&
+      (allowedOrigins.has(origin) ||
+        origin.endsWith('.run.app') ||
+        origin.endsWith('.workers.dev') ||
+        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:'))
+    ) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '10mb' }));
 
   // Authoritative server UTC time endpoint for exam window & result-release checks
@@ -651,7 +688,7 @@ async function startServer() {
         return;
       }
 
-      const safeCount = Math.max(3, Math.min(15, Number(count) || 5));
+      const safeCount = Math.max(1, Math.min(30, Number(count) || 5));
 
       const langPrompt =
         language === 'en'
@@ -1460,7 +1497,13 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
-    const allowedHosts = ['.run.app', 'localhost', '127.0.0.1'];
+    const allowedHosts = [
+      '.run.app',
+      '.workers.dev',
+      'rh-learn.n-edu.workers.dev',
+      'localhost',
+      '127.0.0.1',
+    ];
     if (process.env.APP_URL) {
       try {
         allowedHosts.push(new URL(process.env.APP_URL).hostname);
