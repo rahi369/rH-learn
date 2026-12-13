@@ -395,68 +395,6 @@ export function ToolkitPage() {
     },
   };
 
-  // 4b. Accounting Equation & Finance Time Value of Money (TVM)
-  const [accAssets, setAccAssets] = useState(500000);
-  const [accLiabilities, setAccLiabilities] = useState(180000);
-  const [accEquity, setAccEquity] = useState(320000);
-  const accBalanceDiff = accAssets - (accLiabilities + accEquity);
-
-  const [finPv, setFinPv] = useState(10000);
-  const [finRate, setFinRate] = useState(10);
-  const [finYears, setFinYears] = useState(5);
-  const finResult = useMemo(() => {
-    const r = Math.max(0, finRate) / 100;
-    const n = Math.max(0, finYears);
-    const pv = Math.max(0, finPv);
-    const fv = pv * Math.pow(1 + r, n);
-    return {
-      fv: fv.toFixed(2),
-      interest: (fv - pv).toFixed(2),
-    };
-  }, [finPv, finRate, finYears]);
-
-  // 4c. English Grammar & Board Transformation Reference
-  const [grammarRuleKey, setGrammarRuleKey] = useState<'voice' | 'narration' | 'conditional' | 'completing'>('voice');
-  const GRAMMAR_RULES: Record<
-    'voice' | 'narration' | 'conditional' | 'completing',
-    {
-      titleBn: string;
-      titleEn: string;
-      formula: string;
-      exampleEn: string;
-      tipBn: string;
-    }
-  > = {
-    voice: {
-      titleBn: 'Active → Passive (Modal / Continuous)',
-      titleEn: 'Active → Passive Voice Formula',
-      formula: 'Object (as Subject) + am/is/are/was/were + being + V3 + by + Subject (Object form)',
-      exampleEn: 'Active: The students are solving the problem. → Passive: The problem is being solved by the students.',
-      tipBn: 'বোর্ড পরীক্ষার টিপস: Who থাকলে By whom দিয়ে শুরু করে Auxiliary verb আগে বসাবে।',
-    },
-    narration: {
-      titleBn: 'Direct → Indirect Speech (Interrogative / Optative)',
-      titleEn: 'Direct → Indirect Narration Rule',
-      formula: 'Reporting Verb (asked/wished) + if/whether or Wh-word + Subject + Past Tense Verb',
-      exampleEn: 'Direct: He said to me, "Did you read the chapter?" → Indirect: He asked me if I had read the chapter.',
-      tipBn: 'বোর্ড পরীক্ষার টিপস: Indirect speech-এ প্রশ্নবোধক চিহ্ন (?) থাকে না এবং verb সর্বদা subject-এর পরে বসে।',
-    },
-    conditional: {
-      titleBn: '3rd Conditional (Completing Sentences)',
-      titleEn: '2nd & 3rd Conditional Structures',
-      formula: 'If + Sub + had + V3, Sub + would/could/might + have + V3',
-      exampleEn: 'If he had studied regularly, he would have achieved GPA 5.00.',
-      tipBn: 'বোর্ড পরীক্ষার টিপস: Had + Sub + V3 দিয়ে শুরু হলেও (Inversion) পরের অংশে would have + V3 বসে।',
-    },
-    completing: {
-      titleBn: 'Lest / Hardly / No sooner...than',
-      titleEn: 'High-Frequency Board Connectors',
-      formula: 'lest + Sub + should/might + V1  |  No sooner had + Sub + V3 ... than + Sub + V2',
-      exampleEn: 'Walk fast lest you should miss the morning class.',
-      tipBn: 'বোর্ড পরীক্ষার টিপস: lest-এর পরে কখনো not বা negative শব্দ বসে না।',
-    },
-  };
-
   // 5. Academic Glossary State
   const [glossaryQuery, setGlossaryQuery] = useState('');
   const [glossaryArea, setGlossaryArea] = useState('all');

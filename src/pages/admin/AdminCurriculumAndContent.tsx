@@ -381,16 +381,6 @@ export function AdminSubjectsSection({ actor }: { actor: ActorInfo }) {
               <option value="1st Paper">1st Paper</option>
               <option value="2nd Paper">2nd Paper</option>
             </select>
-            <select
-              aria-label={t('পত্র', 'Paper')}
-              value={paper}
-              onChange={(e) => setPaper(e.target.value as 'Single' | '1st Paper' | '2nd Paper')}
-              className="px-2.5 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-xs font-medium"
-            >
-              <option value="Single">Single Paper</option>
-              <option value="1st Paper">1st Paper</option>
-              <option value="2nd Paper">2nd Paper</option>
-            </select>
             {(['general', 'science', 'humanities', 'business-studies'] as HscGroupId[]).map((g) => (
               <label key={g} className="inline-flex items-center gap-1.5">
                 <input type="checkbox" checked={groupIds.includes(g)} onChange={() => toggleGroup(g)} />

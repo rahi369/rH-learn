@@ -326,6 +326,21 @@ export function ExamsPage() {
     return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   };
 
+  const filteredExams = useMemo(() => {
+    return exams.filter((e) => {
+      if (categoryFilter !== 'all' && (e.examCategory || 'subject') !== categoryFilter) {
+        return false;
+      }
+      if (profile && !visibleSubjectIdSet.has(e.subjectId)) {
+        return false;
+      }
+      if (subjectFilter !== 'all' && e.subjectId !== subjectFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [exams, categoryFilter, subjectFilter, profile, visibleSubjectIdSet]);
+
   // Exam Runner / Instructions Screen
   if (examId) {
     const existingAttempt = attempts.find((a) => a.examId === examId);
@@ -593,21 +608,6 @@ export function ExamsPage() {
       </StudentLayout>
     );
   }
-
-  const filteredExams = useMemo(() => {
-    return exams.filter((e) => {
-      if (categoryFilter !== 'all' && (e.examCategory || 'subject') !== categoryFilter) {
-        return false;
-      }
-      if (profile && !visibleSubjectIdSet.has(e.subjectId)) {
-        return false;
-      }
-      if (subjectFilter !== 'all' && e.subjectId !== subjectFilter) {
-        return false;
-      }
-      return true;
-    });
-  }, [exams, categoryFilter, subjectFilter, profile, visibleSubjectIdSet]);
 
   // Exam List View
   return (

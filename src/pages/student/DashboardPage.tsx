@@ -211,11 +211,6 @@ export function DashboardPage() {
     .filter((ex) => visibleExamSubjectIds.has(ex.subjectId))
     .slice(0, 3);
 
-  const visibleExamSubjectIds = new Set(classAndGroupSubjects.map((s) => s.id));
-  const filteredUpcomingExams = upcomingExams
-    .filter((ex) => visibleExamSubjectIds.has(ex.subjectId))
-    .slice(0, 3);
-
   const lastSession = sessions[0];
   const lastSubject = lastSession
     ? subjects.find((s) => s.id === lastSession.subjectId)
@@ -848,62 +843,6 @@ export function DashboardPage() {
                     </Link>
                   </div>
                 </div>
-              )}
-            </div>
-
-            {/* Upcoming Model Tests */}
-            <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Award className="w-4 h-4 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
-                  <h3 className="font-display text-base font-semibold">
-                    {t('আসন্ন মডেল টেস্ট', 'Upcoming Model Tests')}
-                  </h3>
-                </div>
-                <Link
-                  to="/exams"
-                  className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
-                >
-                  {t('সব পরীক্ষা', 'All Exams')}
-                </Link>
-              </div>
-              {loading ? (
-                <div className="h-16 rounded-lg bg-[#202824]/5 dark:bg-white/5 animate-pulse" />
-              ) : filteredUpcomingExams.length === 0 ? (
-                <div className="space-y-2">
-                  <p className="text-xs sm:text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
-                    {t(
-                      'আপনার শ্রেণির নির্ধারিত মডেল টেস্ট যুক্ত হচ্ছে। এখনই কাস্টম মক টেস্ট দিয়ে প্রস্তুতি যাচাই করুন।',
-                      'Class-specific scheduled model tests are being published. Launch an instant Custom Mock Exam anytime.'
-                    )}
-                  </p>
-                  <Link
-                    to="/custom-exam"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
-                  >
-                    <span>{t('কাস্টম মক টেস্ট শুরু করুন', 'Create Custom Mock Exam')}</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Link>
-                </div>
-              ) : (
-                <ul className="space-y-2.5 divide-y divide-[#202824]/10 dark:divide-white/10">
-                  {filteredUpcomingExams.map((ex) => (
-                    <li key={ex.id} className="pt-2.5 first:pt-0 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{ex.title}</p>
-                        <p className="text-xs font-mono text-[#202824]/60 dark:text-[#F2EFE9]/60 tabular-nums">
-                          {ex.durationMinutes} min · {ex.totalMarks} {t('নম্বর', 'marks')}
-                        </p>
-                      </div>
-                      <Link
-                        to={`/exams/${ex.id}`}
-                        className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold whitespace-nowrap shrink-0"
-                      >
-                        {t('অংশ নিন', 'Start')}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
               )}
             </div>
 

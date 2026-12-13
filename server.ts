@@ -1453,10 +1453,30 @@ async function startServer() {
     res.json({ duplicates, checkedCount: Math.min(200, candidates.length) });
   });
 
+  // ---------------------------------------------------------------------------
+  // HTTP + Vite Dev Middleware + Real-Time WebSocket Server (/ws/battle) on Port 3000
+  // ---------------------------------------------------------------------------
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
+    const allowedHosts = ['.run.app', 'localhost', '127.0.0.1'];
+    if (process.env.APP_URL) {
+      try {
+        allowedHosts.push(new URL(process.env.APP_URL).hostname);
+      } catch {
+        // ignore invalid APP_URL
+      }
+    }
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts,
+        ws: {
+          server: httpServer,
+          path: '/__vite_ws',
+        },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1468,11 +1488,19 @@ async function startServer() {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // HTTP + Real-Time WebSocket Server (/ws/battle) on Port 3000
-  // ---------------------------------------------------------------------------
-  const httpServer = http.createServer(app);
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws/battle' });
+  const wss = new WebSocketServer({ noServer: true });
+  httpServer.on('upgrade', (req, socket, head) => {
+    try {
+      const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+      if (pathname === '/ws/battle') {
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          wss.emit('connection', ws, req);
+        });
+      }
+    } catch {
+      socket.destroy();
+    }
+  });
 
   const rooms = new Map<string, ServerBattleRoom>();
   const socketMetaMap = new Map<WebSocket, SocketMeta>();
