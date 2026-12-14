@@ -1,8 +1,8 @@
-import type { DifficultyLevel, EducationBoard, HscGroupId } from '../types';
-import type { AtlasDomain, ChapterAtlasEntry, ChapterFactTuple } from './chapterAtlasTypes';
-import { HSC_CHAPTER_ATLAS } from './chapterAtlasHsc';
-import { JUNIOR_CHAPTER_ATLAS } from './chapterAtlasSchoolJunior';
-import { SSC_CHAPTER_ATLAS } from './chapterAtlasSchoolSsc';
+import type { DifficultyLevel, EducationBoard, HscGroupId } from '../types/index.ts';
+import type { AtlasDomain, ChapterAtlasEntry, ChapterFactTuple } from './chapterAtlasTypes.ts';
+import { HSC_CHAPTER_ATLAS } from './chapterAtlasHsc.ts';
+import { JUNIOR_CHAPTER_ATLAS } from './chapterAtlasSchoolJunior.ts';
+import { SSC_CHAPTER_ATLAS } from './chapterAtlasSchoolSsc.ts';
 import {
   HSC_BOARD_QUESTIONS_PACK,
   HSC_CHAPTERS_PACK,
@@ -14,14 +14,14 @@ import {
   type SeedCqItem,
   type SeedMcqItem,
   type SeedSubjectItem,
-} from './hscCurriculumPack';
+} from './hscCurriculumPack.ts';
 import {
   SCHOOL_BOARD_QUESTIONS_PACK,
   SCHOOL_CHAPTERS_PACK,
   SCHOOL_CQS_PACK,
   SCHOOL_MCQS_PACK,
   SCHOOL_SUBJECTS_PACK,
-} from './schoolCurriculumPack';
+} from './schoolCurriculumPack.ts';
 import {
   ALL_BANGLADESH_BOARDS,
   EXTRA_CURRICULUM_CHAPTERS,
@@ -31,7 +31,7 @@ import {
   TEN_YEAR_BOARD_QUESTIONS,
   type SeedBoardQuestionWithClass,
   type SeedMcqWithClass,
-} from './tenYearBoardMcqPack';
+} from './tenYearBoardMcqPack.ts';
 
 export interface SeedCqWithClass extends SeedCqItem {
   classId?: string;

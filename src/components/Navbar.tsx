@@ -36,7 +36,7 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/95 dark:bg-[#101714]/95 backdrop-blur-sm">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 md:gap-6">
         {/* Zone 1: Single-line Brand Wordmark */}
         <Link
           to="/"
@@ -83,9 +83,8 @@ export function Navbar() {
           </Link>
         </nav>
 
-        {/* Zone 3: 1 primary action + mobile menu trigger */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <PWAInstallButton compact />
+        {/* Zone 3: 1 primary action + mobile menu trigger + corner Download App */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {firebaseUser ? (
             <Link
               to="/dashboard"
@@ -107,10 +106,12 @@ export function Navbar() {
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-expanded={mobileMenuOpen}
             aria-label={t('মেনু খুলুন', 'Toggle menu')}
-            className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg border border-[#202824]/15 dark:border-white/15 text-[#202824] dark:text-[#F2EFE9] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-[#202824]/15 dark:border-white/15 text-[#202824] dark:text-[#F2EFE9] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
+
+          <PWAInstallButton compact />
         </div>
       </div>
 
@@ -184,7 +185,8 @@ export function Navbar() {
           >
             {t('স্টাডি টুলকিট (ফোকাস ও GPA)', 'Study Toolkit (Focus & GPA)')}
           </Link>
-          <div className="pt-2 border-t border-[#202824]/10 dark:border-white/10">
+          <div className="pt-2 border-t border-[#202824]/10 dark:border-white/10 space-y-2">
+            <PWAInstallButton fullWidth />
             <Link
               to={firebaseUser ? '/dashboard' : '/login'}
               onClick={() => setMobileMenuOpen(false)}

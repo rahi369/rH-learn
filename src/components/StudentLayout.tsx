@@ -279,6 +279,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
         </nav>
 
         <div className="p-3 border-t border-[#202824]/10 dark:border-white/10 space-y-2 shrink-0">
+          <PWAInstallButton fullWidth />
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -327,18 +328,18 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 px-4 sm:px-8 border-b border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF]/85 dark:bg-[#17211D]/85 backdrop-blur-sm flex items-center justify-between gap-4 sticky top-0 z-30">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-16 px-3 sm:px-8 border-b border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF]/85 dark:bg-[#17211D]/85 backdrop-blur-sm flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label={t('সাইডবার খুলুন', 'Open navigation')}
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-[#202824]/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-[#202824]/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h1 className="font-display text-base sm:text-lg font-semibold text-[#202824] dark:text-[#F2EFE9] truncate">
+              <h1 className="font-display text-sm sm:text-lg font-semibold text-[#202824] dark:text-[#F2EFE9] truncate">
                 {title}
               </h1>
               {subtitle && (
@@ -349,7 +350,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {isOffline && (
               <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-medium">
                 <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -367,15 +368,12 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
                 )}
               </Link>
             )}
-            <div className="hidden sm:block">
-              <PWAInstallButton compact />
-            </div>
             {firebaseUser && (
               <>
                 <Link
                   to="/leaderboard"
                   title={t('দৈনিক স্ট্রিক', 'Daily Streak')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#202824]/12 dark:border-white/12 text-xs font-mono font-semibold tabular-nums hover:bg-black/5 dark:hover:bg-white/5"
+                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#202824]/12 dark:border-white/12 text-xs font-mono font-semibold tabular-nums hover:bg-black/5 dark:hover:bg-white/5"
                 >
                   <Flame className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
                   <span>{streakDays}d</span>
@@ -396,10 +394,11 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
             )}
             <Link
               to="/"
-              className="text-xs font-medium text-[#203A32] dark:text-[#D8B878] hover:underline whitespace-nowrap shrink-0"
+              className="hidden sm:inline text-xs font-medium text-[#203A32] dark:text-[#D8B878] hover:underline whitespace-nowrap shrink-0"
             >
               {t('হোম', 'Home')}
             </Link>
+            <PWAInstallButton compact />
           </div>
         </header>
 

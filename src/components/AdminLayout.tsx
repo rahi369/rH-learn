@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PwaControls';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { AdminRoleType } from '../types';
@@ -222,14 +223,17 @@ export function AdminLayout({ title, children }: AdminLayoutProps) {
               </h1>
             </div>
           </div>
-          {!isAdminSubdomain && (
-            <Link
-              to="/"
-              className="text-xs font-medium text-[#203A32] dark:text-[#D8B878] hover:underline whitespace-nowrap shrink-0"
-            >
-              {t('পাবলিক সাইট', 'Public Site')}
-            </Link>
-          )}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {!isAdminSubdomain && (
+              <Link
+                to="/"
+                className="text-xs font-medium text-[#203A32] dark:text-[#D8B878] hover:underline whitespace-nowrap shrink-0"
+              >
+                {t('পাবলিক সাইট', 'Public Site')}
+              </Link>
+            )}
+            <PWAInstallButton compact />
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">

@@ -1,15 +1,15 @@
-import type { EducationBoard, ExamCategory } from '../types';
+import type { EducationBoard, ExamCategory } from '../types/index.ts';
 import {
   HSC_MCQS_PACK,
   type SeedBoardQuestionItem,
   type SeedChapterItem,
   type SeedExamItem,
   type SeedMcqItem,
-} from './hscCurriculumPack';
-import { SCHOOL_MCQS_PACK } from './schoolCurriculumPack';
-import { HSC_TEN_YEAR_RAW_ARCHIVE, type CompactBoardMcqEntry } from './boardArchiveHsc';
-import { SSC_EXTRA_CHAPTERS, SSC_TEN_YEAR_RAW_ARCHIVE } from './boardArchiveSsc';
-import { JUNIOR_EXTRA_CHAPTERS, JUNIOR_TEN_YEAR_RAW_ARCHIVE } from './boardArchiveJunior';
+} from './hscCurriculumPack.ts';
+import { SCHOOL_MCQS_PACK } from './schoolCurriculumPack.ts';
+import { HSC_TEN_YEAR_RAW_ARCHIVE, type CompactBoardMcqEntry } from './boardArchiveHsc.ts';
+import { SSC_EXTRA_CHAPTERS, SSC_TEN_YEAR_RAW_ARCHIVE } from './boardArchiveSsc.ts';
+import { JUNIOR_EXTRA_CHAPTERS, JUNIOR_TEN_YEAR_RAW_ARCHIVE } from './boardArchiveJunior.ts';
 
 export const ALL_BANGLADESH_BOARDS: EducationBoard[] = [
   'Dhaka',

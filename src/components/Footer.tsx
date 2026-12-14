@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Sun, Moon, Globe } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PwaControls';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -47,6 +48,7 @@ export function Footer() {
                   </>
                 )}
               </button>
+              <PWAInstallButton compact />
             </div>
           </div>
 
