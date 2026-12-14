@@ -58,6 +58,10 @@ import {
   AdminSubjectsSection,
 } from './AdminCurriculumAndContent';
 import {
+  AdminBooksSection,
+  AdminSscEnglishSection,
+} from './AdminBooksAndEnglish';
+import {
   AdminEcosystemSection,
   AdminModerationSection,
   AdminPlatformSettingsSection,
@@ -239,8 +243,10 @@ export function AdminPanel() {
     classes: t('শ্রেণি ব্যবস্থাপনা', 'Class Management'),
     groups: t('বিভাগ ব্যবস্থাপনা', 'Group Management'),
     subjects: t('বিষয় ব্যবস্থাপনা', 'Subject Management'),
+    books: t('বই ব্যবস্থাপনা', 'Book Management'),
     chapters: t('অধ্যায় ব্যবস্থাপনা', 'Chapter Management'),
-    topics: t('টপিক ব্যবস্থাপনা', 'Topic Management'),
+    topics: t('ইউনিট ও টপিক', 'Units & Topics'),
+    'english-ssc': t('SSC English কাঠামো ও টাস্ক', 'SSC English Blueprint & Tasks'),
     questions: t('MCQ প্রশ্নব্যাংক', 'MCQ Management'),
     cq: t('CQ সৃজনশীল', 'CQ Management'),
     exams: t('পরীক্ষা ব্যবস্থাপনা', 'Exam Management'),
@@ -275,8 +281,10 @@ export function AdminPanel() {
           {subpath === 'classes' && <AdminClassesSection actor={actor} />}
           {subpath === 'groups' && <AdminGroupsSection actor={actor} />}
           {subpath === 'subjects' && <AdminSubjectsSection actor={actor} />}
+          {subpath === 'books' && <AdminBooksSection actor={actor} />}
           {subpath === 'chapters' && <AdminChaptersAndTopicsSection actor={actor} mode="chapters" />}
           {subpath === 'topics' && <AdminChaptersAndTopicsSection actor={actor} mode="topics" />}
+          {subpath === 'english-ssc' && <AdminSscEnglishSection actor={actor} />}
           {subpath === 'questions' && <AdminMcqSection actor={actor} />}
           {subpath === 'cq' && <AdminCqAndBoardSection actor={actor} mode="cq" />}
           {subpath === 'board-questions' && <AdminCqAndBoardSection actor={actor} mode="board" />}
@@ -853,13 +861,19 @@ function AdminExamsSection({ actor }: { actor: { uid: string; email: string; can
               <option value="business-studies">Business Studies</option>
             </select>
             <select value={examCategory} onChange={(e) => setExamCategory(e.target.value as ExamCategory)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+              <option value="ssc_model">SSC Model Test</option>
+              <option value="unit_test">Unit Test</option>
+              <option value="chapter">Chapter Test</option>
+              <option value="revision">Revision Test</option>
+              <option value="half_yearly">Half-Yearly</option>
+              <option value="pre_test">Pre-Test</option>
+              <option value="test_exam">Test Exam</option>
+              <option value="subject">Subject Test</option>
+              <option value="full_syllabus">Full Syllabus</option>
+              <option value="board_prep">Board Prep</option>
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
               <option value="monthly">Monthly</option>
-              <option value="subject">Subject Test</option>
-              <option value="chapter">Chapter Test</option>
-              <option value="full_syllabus">Full Syllabus</option>
-              <option value="board_prep">Board Prep</option>
             </select>
           </div>
           <div className="grid grid-cols-3 gap-3">

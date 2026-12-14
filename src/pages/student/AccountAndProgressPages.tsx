@@ -423,9 +423,13 @@ export function ProgressPage() {
             </div>
           </div>
 
-          {/* Mistake Pattern Analytics */}
+          {/* Mistake Pattern Analytics & Spaced Revision Queue */}
           {(() => {
             const totalWrongIds = Array.from(new Set(progress.flatMap((p) => p.wrongQuestionIds))).length;
+            const extras = getExtrasState(firebaseUser.uid);
+            const dueCardsCount = Object.values(extras.sm2Cards).filter(
+              (r) => new Date(r.nextReviewIso).getTime() <= Date.now()
+            ).length;
             const lowestAccuracyList = progress
               .filter((p) => p.totalAttempted > 0)
               .map((p) => {
@@ -434,6 +438,7 @@ export function ProgressPage() {
                 const wrongCount = Math.max(0, p.totalAttempted - p.totalCorrect);
                 return {
                   id: p.id,
+                  subjectId: p.subjectId,
                   name: sub ? (lang === 'bn' ? sub.nameBn : sub.nameEn) : p.subjectId,
                   acc,
                   wrongCount,
@@ -450,12 +455,12 @@ export function ProgressPage() {
                   <div className="space-y-1">
                     <h3 className="font-display text-base font-bold flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                      <span>{t('ভুলের ধরন বিশ্লেষণ (Mistake Pattern Analytics)', 'Mistake Pattern Analytics')}</span>
+                      <span>{t('ভুলের ধরন ও স্পেসড রিভিশন কিউ', 'Mistake Pattern & Spaced Revision Queue')}</span>
                     </h3>
                     <p className="text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70">
                       {t(
-                        `মোট ${totalWrongIds}টি প্রশ্ন রিভিউ কিউতে আছে · গড় ভুলের হার ${errorRatePct}%`,
-                        `${totalWrongIds} unique wrong questions queued · Overall error ratio ${errorRatePct}%`
+                        `মোট ${totalWrongIds}টি ভুল প্রশ্ন রিভিউ কিউতে · ${dueCardsCount}টি SM-2 ফ্ল্যাশকার্ড ডিউ · গড় ভুল ${errorRatePct}%`,
+                        `${totalWrongIds} wrong MCQs queued · ${dueCardsCount} SM-2 flashcards due · Error ratio ${errorRatePct}%`
                       )}
                     </p>
                   </div>
@@ -465,6 +470,12 @@ export function ProgressPage() {
                       className="px-3.5 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
                     >
                       {t('ভুল প্রশ্ন রিভিশন', 'Retry Wrong Questions')}
+                    </Link>
+                    <Link
+                      to="/flashcards"
+                      className="px-3.5 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+                    >
+                      {t('SM-2 ফ্ল্যাশকার্ড', 'SM-2 Review')}
                     </Link>
                     <Link
                       to="/library"
@@ -480,12 +491,29 @@ export function ProgressPage() {
                     {lowestAccuracyList.map((item) => (
                       <div
                         key={item.id}
-                        className="p-3.5 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 space-y-1"
+                        className="p-3.5 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 space-y-2"
                       >
-                        <p className="text-xs font-semibold truncate">{item.name}</p>
-                        <p className="font-mono text-xs text-amber-700 dark:text-amber-300 tabular-nums">
-                          {t(`সঠিকতা ${item.acc}% · ভুল ${item.wrongCount}/${item.attempted}`, `${item.acc}% accuracy · ${item.wrongCount}/${item.attempted} wrong`)}
-                        </p>
+                        <div className="space-y-1">
+                          <p className="text-xs font-semibold truncate">{item.name}</p>
+                          <p className="font-mono text-xs text-amber-700 dark:text-amber-300 tabular-nums">
+                            {t(`সঠিকতা ${item.acc}% · ভুল ${item.wrongCount}/${item.attempted}`, `${item.acc}% accuracy · ${item.wrongCount}/${item.attempted} wrong`)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 pt-1 border-t border-[#202824]/10 dark:border-white/10">
+                          <Link
+                            to={`/practice?subject=${item.subjectId}`}
+                            className="text-[11px] font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                          >
+                            {t('চর্চা', 'Practice')}
+                          </Link>
+                          <span className="text-[10px] opacity-40">·</span>
+                          <Link
+                            to={`/custom-exam?subject=${item.subjectId}&mode=revision`}
+                            className="text-[11px] font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                          >
+                            {t('রিভিশন টেস্ট', 'Revision Test')}
+                          </Link>
+                        </div>
                       </div>
                     ))}
                   </div>

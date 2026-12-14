@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -43,10 +43,12 @@ import { PWAInstallButton } from './PwaControls';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useModalOverlayLock } from '../hooks/useModalOverlayLock';
 import {
   fetchMyLeaderboardProfile,
   fetchUserNotifications,
 } from '../services/firestoreService';
+import { academicYearToClassId } from '../services/studyExtrasService';
 
 interface StudentLayoutProps {
   title: string;
@@ -61,6 +63,8 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const contentShellRef = useRef<HTMLDivElement>(null);
+  const bottomNavRef = useRef<HTMLElement>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [streakDays, setStreakDays] = useState(0);
   const [isOffline, setIsOffline] = useState(
@@ -98,40 +102,39 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
     };
   }, [firebaseUser, location.pathname]);
 
+  useModalOverlayLock(sidebarOpen, () => setSidebarOpen(false), {
+    lockRoot: false,
+    closeOnDesktopWidth: 1024,
+  });
+
   useEffect(() => {
-    if (!sidebarOpen) return;
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevBodyOverflow = document.body.style.overflow;
-    const prevBodyTouchAction = document.body.style.touchAction;
-
-    document.documentElement.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
-    document.body.style.touchAction = 'none';
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSidebarOpen(false);
+    const targets = [contentShellRef.current, bottomNavRef.current];
+    for (const el of targets) {
+      if (!el) continue;
+      if (sidebarOpen) {
+        el.setAttribute('inert', '');
+        el.setAttribute('aria-hidden', 'true');
+        el.style.pointerEvents = 'none';
+      } else {
+        el.removeAttribute('inert');
+        el.removeAttribute('aria-hidden');
+        el.style.pointerEvents = '';
       }
-    };
-    const onResize = () => {
-      if (window.innerWidth >= 1024) {
-        setSidebarOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onResize);
+    }
     return () => {
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.overflow = prevBodyOverflow;
-      document.body.style.touchAction = prevBodyTouchAction;
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
+      for (const el of targets) {
+        if (!el) continue;
+        el.removeAttribute('inert');
+        el.removeAttribute('aria-hidden');
+        el.style.pointerEvents = '';
+      }
     };
   }, [sidebarOpen]);
 
   const showTeacherLink =
     profile?.accountRole === 'teacher' || adminRole === 'teacher' || adminRole === 'super_admin' || adminRole === 'admin';
+  const activeClassId = profile ? profile.classId || academicYearToClassId(profile.academicYear) : '';
+  const isClass10 = activeClassId === 'class-10';
 
   const navSections = [
     {
@@ -139,6 +142,9 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
       items: [
         { path: '/dashboard', label: t('হোম / ড্যাশবোর্ড', 'Home / Dashboard'), icon: LayoutDashboard },
         { path: '/subjects', label: t('বিষয় ও লেসন', 'Subjects & Lessons'), icon: BookOpen },
+        ...(isClass10
+          ? [{ path: '/english-ssc', label: t('SSC English স্টুডিও', 'SSC English Studio'), icon: Sparkles }]
+          : []),
         { path: '/study-planner', label: t('স্টাডি প্ল্যানার ও রুটিন', 'Study Planner & Routine'), icon: CalendarDays },
         { path: '/videos', label: t('ভিডিও ও অডিও লেসন', 'Video & Audio Lessons'), icon: Video },
         { path: '/library', label: t('ডিজিটাল লাইব্রেরি ও নোট', 'Library & Mistake Notes'), icon: BookMarked },
@@ -204,22 +210,27 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F7F5F0] dark:bg-[#101714] text-[#202824] dark:text-[#F2EFE9]">
+    <div className="relative z-10 min-h-screen flex bg-transparent text-[#1B2420] dark:text-[#F2EFE9]">
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/45 lg:hidden touch-none"
-          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-[60] bg-[#0B1410]/60 backdrop-blur-[3px] lg:hidden touch-none overscroll-none select-none"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onTouchMove={(e) => e.stopPropagation()}
           aria-hidden="true"
         />
       )}
 
       <aside
+        role={sidebarOpen ? 'dialog' : undefined}
         aria-modal={sidebarOpen ? 'true' : undefined}
-        className={`fixed inset-y-0 left-0 z-50 w-68 bg-[#FFFFFF] dark:bg-[#17211D] border-r border-[#202824]/10 dark:border-white/10 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-[70] w-68 bg-[#FFFFFF]/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-r border-[#1B3B31]/10 dark:border-white/10 flex flex-col transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full pointer-events-none lg:pointer-events-auto'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-[#202824]/10 dark:border-white/10 shrink-0">
+        <div className="h-16 px-5 flex items-center justify-between border-b border-[#1B3B31]/10 dark:border-white/10 shrink-0">
           <Link to="/" onClick={() => setSidebarOpen(false)}>
             <BrandLogo size="sm" />
           </Link>
@@ -227,9 +238,10 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
             type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label={t('মেনু বন্ধ করুন', 'Close menu')}
-            className="lg:hidden p-2 rounded-lg text-[#202824]/70 dark:text-[#F2EFE9]/70 hover:bg-black/5 dark:hover:bg-white/5"
+            className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#1B3B31]/15 dark:border-white/15 text-xs font-semibold text-[#1B2420]/85 dark:text-[#F2EFE9]/85 hover:bg-black/5 dark:hover:bg-white/10"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
+            <span>{t('বন্ধ', 'Close')}</span>
           </button>
         </div>
 
@@ -327,8 +339,8 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 px-3 sm:px-8 border-b border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF]/85 dark:bg-[#17211D]/85 backdrop-blur-sm flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
+      <div ref={contentShellRef} className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 px-3 sm:px-8 border-b border-[#1B3B31]/10 dark:border-white/10 bg-[#FFFFFF]/88 dark:bg-[#131F1B]/88 backdrop-blur-md flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -409,8 +421,9 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
 
       {/* 5-Tab Core Mobile Navigation */}
       <nav
+        ref={bottomNavRef}
         aria-label={t('দ্রুত নেভিগেশন', 'Quick Bottom Navigation')}
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-[#FFFFFF]/95 dark:bg-[#17211D]/95 border-t border-[#202824]/10 dark:border-white/10 backdrop-blur-sm grid grid-cols-5"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 border-t border-[#1B3B31]/10 dark:border-white/10 backdrop-blur-md grid grid-cols-5"
       >
         {mobileBottomTabs.map((tab) => {
           const Icon = tab.icon;

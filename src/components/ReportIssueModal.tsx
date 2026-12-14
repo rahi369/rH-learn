@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Flag, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useModalOverlayLock } from '../hooks/useModalOverlayLock';
 import { submitContentReport } from '../services/firestoreService';
 import type { ContentReport } from '../types';
 
@@ -36,7 +38,16 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  if (!isOpen) return null;
+  const handleClose = () => {
+    setSubmitted(false);
+    setDetails('');
+    setError('');
+    onClose();
+  };
+
+  useModalOverlayLock(isOpen, handleClose, { lockRoot: true });
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,16 +77,21 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
     }
   };
 
-  const handleClose = () => {
-    setSubmitted(false);
-    setDetails('');
-    setError('');
-    onClose();
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#17211D] border border-gray-200 dark:border-white/10 shadow-2xl overflow-hidden">
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onTouchMove={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0B1410]/60 backdrop-blur-[3px] p-4 touch-none overscroll-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-2xl bg-white dark:bg-[#131F1B] border border-gray-200 dark:border-white/10 shadow-2xl overflow-hidden touch-auto max-h-[90dvh] overflow-y-auto overscroll-contain"
+      >
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-white/10">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
@@ -196,6 +212,7 @@ export const ReportIssueModal: React.FC<ReportIssueModalProps> = ({
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -3,22 +3,22 @@
 
 @layer base {
   :root {
-    --rh-primary: #203A32;
-    --rh-secondary: #315B4D;
-    --rh-bg: #F7F5F0;
+    --rh-primary: #1B3B31;
+    --rh-secondary: #2E5A4C;
+    --rh-bg: #F5F2EB;
     --rh-surface: #FFFFFF;
-    --rh-accent: #D8B878;
-    --rh-text: #202824;
-    --font-display: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, sans-serif;
-    --font-body: 'DM Sans', 'Noto Sans Bengali', system-ui, sans-serif;
+    --rh-accent: #D4AF63;
+    --rh-text: #1B2420;
+    --font-display: 'Bricolage Grotesque', 'Anek Bangla', system-ui, sans-serif;
+    --font-body: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   }
 
   .dark {
-    --rh-primary: #315B4D;
+    --rh-primary: #2E5A4C;
     --rh-secondary: #467A68;
-    --rh-bg: #101714;
-    --rh-surface: #17211D;
+    --rh-bg: #0C1411;
+    --rh-surface: #131F1B;
     --rh-accent: #D8B878;
     --rh-text: #F2EFE9;
   }
@@ -28,10 +28,17 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  .dark body {
+    letter-spacing: 0.008em;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
   }
 
   .font-mono, .tabular-nums {
@@ -41,6 +48,7 @@
   button, [role="button"], a {
     transition-property: color, background-color, border-color, box-shadow, transform, opacity;
     transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   button:not(:disabled):active {
@@ -48,7 +56,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #203A32;
+    outline: 2px solid #1B3B31;
     outline-offset: 2px;
   }
 

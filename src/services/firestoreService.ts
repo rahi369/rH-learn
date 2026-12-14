@@ -3,14 +3,17 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentData,
   getCountFromServer,
   getDoc,
   getDocs,
   limit,
   orderBy,
   query,
+  QueryDocumentSnapshot,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
@@ -51,6 +54,17 @@ import {
   getExpandedMcqsPack,
 } from '../data/chapterBankExpansion';
 import {
+  CLASS10_BOOKS_PACK,
+  CLASS10_CHAPTERS_PACK,
+  CLASS10_EXAMS_PACK,
+  CLASS10_TOPICS_PACK,
+} from '../data/class10/class10BooksAndChapters';
+import { CLASS10_VERIFIED_BOARD_QUESTIONS } from '../data/class10/class10VerifiedBoardQuestions';
+import {
+  CLASS10_ENGLISH_TASKS_PACK,
+  DEFAULT_SSC_ENGLISH_BLUEPRINT,
+} from '../data/class10/class10EnglishBank';
+import {
   AcademicClass,
   AcademicClassId,
   AcademicGroup,
@@ -62,6 +76,7 @@ import {
   AttendanceLog,
   AuditLog,
   BoardQuestion,
+  Book,
   Bookmark,
   Chapter,
   CommunityComment,
@@ -73,6 +88,11 @@ import {
   DailyTaskLog,
   DoubtPost,
   DoubtReply,
+  EnglishBlueprintSection,
+  EnglishExamBlueprint,
+  EnglishPaperType,
+  EnglishSectionType,
+  EnglishTaskItem,
   Exam,
   ExamAttempt,
   ExamCategory,
@@ -87,6 +107,8 @@ import {
   ParentSnapshot,
   PersonalNoteItem,
   PracticeSession,
+  QuestionSourceBucket,
+  QuestionTypeTag,
   ReferralRecord,
   ReportTargetType,
   SecurityLog,
@@ -101,6 +123,12 @@ import {
   UserProfile,
   VideoLesson,
 } from '../types';
+
+export interface PagedResult<T> {
+  items: T[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
 
 export interface CqDraftRecord {
   id: string;
@@ -266,19 +294,87 @@ export async function fetchSubjects(includeDrafts = false): Promise<Subject[]> {
   }
 }
 
+export async function fetchBooks(
+  filters?: { classId?: string; subjectId?: string; groupId?: HscGroupId },
+  includeDrafts = false
+): Promise<Book[]> {
+  const path = 'books';
+  const matchPack = (b: Omit<Book, 'createdAt' | 'updatedAt'>) => {
+    if (!includeDrafts && !b.isPublished) return false;
+    if (filters?.classId && b.classId !== filters.classId) return false;
+    if (filters?.subjectId && b.subjectId !== filters.subjectId) return false;
+    if (filters?.groupId && filters.groupId !== 'general' && !b.groupIds.includes(filters.groupId)) {
+      return false;
+    }
+    return true;
+  };
+  try {
+    const constraints = [];
+    if (!includeDrafts) constraints.push(where('isPublished', '==', true));
+    if (filters?.classId) constraints.push(where('classId', '==', filters.classId));
+    if (filters?.subjectId) constraints.push(where('subjectId', '==', filters.subjectId));
+    constraints.push(limit(200));
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const items = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        classId: x.classId,
+        subjectId: x.subjectId,
+        groupIds: Array.isArray(x.groupIds) ? x.groupIds : [],
+        paper: x.paper || 'Single',
+        code: x.code || '',
+        titleBn: x.titleBn,
+        titleEn: x.titleEn,
+        publisher: x.publisher || 'NCTB',
+        order: x.order ?? 1,
+        isPublished: Boolean(x.isPublished),
+        createdAt: toIso(x.createdAt),
+        updatedAt: toIso(x.updatedAt),
+      } as Book;
+    });
+    if (!includeDrafts) {
+      const seen = new Set(items.map((b) => b.id));
+      for (const b of CLASS10_BOOKS_PACK) {
+        if (matchPack(b) && !seen.has(b.id)) {
+          items.push({ ...b, createdAt: '', updatedAt: '' });
+          seen.add(b.id);
+        }
+      }
+    }
+    return items
+      .filter((b) => !filters?.groupId || filters.groupId === 'general' || b.groupIds.includes(filters.groupId))
+      .sort((a, b) => a.order - b.order);
+  } catch (error) {
+    if (!includeDrafts) {
+      return CLASS10_BOOKS_PACK.filter(matchPack)
+        .map((b) => ({ ...b, createdAt: '', updatedAt: '' }))
+        .sort((a, b) => a.order - b.order);
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export async function fetchChapters(subjectId?: string, includeDrafts = false): Promise<Chapter[]> {
   const path = 'chapters';
+  const mergedPack = [
+    ...HSC_CHAPTERS_PACK,
+    ...CLASS10_CHAPTERS_PACK,
+    ...SCHOOL_CHAPTERS_PACK,
+    ...EXTRA_CURRICULUM_CHAPTERS,
+  ];
   try {
     const constraints = [];
     if (!includeDrafts) constraints.push(where('isPublished', '==', true));
     if (subjectId) constraints.push(where('subjectId', '==', subjectId));
-    constraints.push(limit(subjectId ? 200 : 1000));
+    constraints.push(limit(subjectId ? 200 : 1200));
     const snap = await getDocs(query(collection(db, path), ...constraints));
     const items = snap.docs.map((d) => {
       const x = d.data();
       return {
         id: d.id,
         subjectId: x.subjectId,
+        bookId: x.bookId || '',
         order: x.order ?? 1,
         titleBn: x.titleBn,
         titleEn: x.titleEn,
@@ -292,7 +388,7 @@ export async function fetchChapters(subjectId?: string, includeDrafts = false): 
 
     if (!includeDrafts) {
       const seen = new Set(items.map((c) => c.id));
-      for (const c of [...HSC_CHAPTERS_PACK, ...SCHOOL_CHAPTERS_PACK, ...EXTRA_CURRICULUM_CHAPTERS]) {
+      for (const c of mergedPack) {
         if (c.isPublished && (!subjectId || c.subjectId === subjectId) && !seen.has(c.id)) {
           items.push({ ...c, createdAt: '', updatedAt: '' });
           seen.add(c.id);
@@ -303,10 +399,15 @@ export async function fetchChapters(subjectId?: string, includeDrafts = false): 
     return items.sort((a, b) => a.order - b.order);
   } catch (error) {
     if (!includeDrafts) {
-      return [...HSC_CHAPTERS_PACK, ...SCHOOL_CHAPTERS_PACK, ...EXTRA_CURRICULUM_CHAPTERS]
-        .filter((c) => c.isPublished && (!subjectId || c.subjectId === subjectId))
-        .map((c) => ({ ...c, createdAt: '', updatedAt: '' }))
-        .sort((a, b) => a.order - b.order);
+      const seen = new Set<string>();
+      const fallback: Chapter[] = [];
+      for (const c of mergedPack) {
+        if (c.isPublished && (!subjectId || c.subjectId === subjectId) && !seen.has(c.id)) {
+          seen.add(c.id);
+          fallback.push({ ...c, createdAt: '', updatedAt: '' });
+        }
+      }
+      return fallback.sort((a, b) => a.order - b.order);
     }
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -318,31 +419,99 @@ export async function fetchTopics(chapterId?: string, includeDrafts = false): Pr
     const constraints = [];
     if (!includeDrafts) constraints.push(where('isPublished', '==', true));
     if (chapterId) constraints.push(where('chapterId', '==', chapterId));
-    constraints.push(limit(400));
+    constraints.push(limit(chapterId ? 200 : 800));
     const snap = await getDocs(query(collection(db, path), ...constraints));
-    return snap.docs
-      .map((d) => {
-        const x = d.data();
-        return {
-          id: d.id,
-          subjectId: x.subjectId,
-          chapterId: x.chapterId,
-          order: x.order ?? 1,
-          titleBn: x.titleBn,
-          titleEn: x.titleEn,
-          createdAt: toIso(x.createdAt),
-          updatedAt: toIso(x.updatedAt),
-        } as Topic;
-      })
-      .sort((a, b) => a.order - b.order);
+    const items = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        subjectId: x.subjectId,
+        chapterId: x.chapterId,
+        bookId: x.bookId || '',
+        unitLabel: x.unitLabel || '',
+        order: x.order ?? 1,
+        titleBn: x.titleBn,
+        titleEn: x.titleEn,
+        isPublished: x.isPublished !== false,
+        createdAt: toIso(x.createdAt),
+        updatedAt: toIso(x.updatedAt),
+      } as Topic;
+    });
+    if (!includeDrafts) {
+      const seen = new Set(items.map((t) => t.id));
+      for (const tp of CLASS10_TOPICS_PACK) {
+        if (tp.isPublished && (!chapterId || tp.chapterId === chapterId) && !seen.has(tp.id)) {
+          items.push({ ...tp, createdAt: '', updatedAt: '' });
+          seen.add(tp.id);
+        }
+      }
+    }
+    return items.sort((a, b) => a.order - b.order);
   } catch (error) {
+    if (!includeDrafts) {
+      return CLASS10_TOPICS_PACK.filter(
+        (tp) => tp.isPublished && (!chapterId || tp.chapterId === chapterId)
+      )
+        .map((tp) => ({ ...tp, createdAt: '', updatedAt: '' }))
+        .sort((a, b) => a.order - b.order);
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+function hydrateMcqDoc(d: QueryDocumentSnapshot<DocumentData>): McqQuestion {
+  const x = d.data();
+  return {
+    id: d.id,
+    questionText: x.questionText,
+    options: x.options as [string, string, string, string],
+    correctIndex: x.correctIndex,
+    explanation: x.explanation || '',
+    wrongOptionReasons: Array.isArray(x.wrongOptionReasons) && x.wrongOptionReasons.length === 4
+      ? (x.wrongOptionReasons as [string, string, string, string])
+      : undefined,
+    formulaHint: x.formulaHint || undefined,
+    questionTypeTag: (x.questionTypeTag as QuestionTypeTag) || undefined,
+    sourceCategory: (x.sourceCategory as QuestionSourceBucket) || undefined,
+    subjectId: x.subjectId,
+    chapterId: x.chapterId,
+    bookId: x.bookId || undefined,
+    topicId: x.topicId || '',
+    classId: x.classId || '',
+    difficulty: x.difficulty,
+    source: x.source,
+    verificationStatus: x.verificationStatus,
+    isPublished: Boolean(x.isPublished),
+    createdAt: toIso(x.createdAt),
+    updatedAt: toIso(x.updatedAt),
+  };
+}
+
+async function loadClass10McqsForFilter(filters?: {
+  subjectId?: string;
+  chapterId?: string;
+  classId?: string;
+}): Promise<McqQuestion[]> {
+  const isC10Chapter = Boolean(filters?.chapterId?.startsWith('c10-'));
+  const isC10Subject = Boolean(filters?.subjectId?.startsWith('c10-'));
+  const isC10Class = filters?.classId === 'class-10';
+  const noScope = !filters?.chapterId && !filters?.subjectId && !filters?.classId;
+  if (!isC10Chapter && !isC10Subject && !isC10Class && !noScope) return [];
+
+  const gen = await import('../data/class10/class10QuestionGenerator');
+  if (isC10Chapter && filters?.chapterId) {
+    return gen.getClass10ChapterMcqs(filters.chapterId);
+  }
+  if (isC10Subject && filters?.subjectId) {
+    return gen.getClass10SubjectMcqs(filters.subjectId);
+  }
+  return gen.getClass10AllSummaryMcqs(isC10Class ? 6 : 3);
 }
 
 export async function fetchMcqQuestions(filters?: {
   subjectId?: string;
   chapterId?: string;
+  classId?: string;
   includeDrafts?: boolean;
 }): Promise<McqQuestion[]> {
   const path = 'questions';
@@ -353,34 +522,25 @@ export async function fetchMcqQuestions(filters?: {
     if (filters?.subjectId) constraints.push(where('subjectId', '==', filters.subjectId));
     if (filters?.chapterId) constraints.push(where('chapterId', '==', filters.chapterId));
     constraints.push(limit(filters?.subjectId || filters?.chapterId ? 600 : 2500));
-    const snap = await getDocs(query(collection(db, path), ...constraints));
-    const items = snap.docs.map((d) => {
-      const x = d.data();
-      return {
-        id: d.id,
-        questionText: x.questionText,
-        options: x.options as [string, string, string, string],
-        correctIndex: x.correctIndex,
-        explanation: x.explanation || '',
-        subjectId: x.subjectId,
-        chapterId: x.chapterId,
-        topicId: x.topicId || '',
-        classId: x.classId || '',
-        difficulty: x.difficulty,
-        source: x.source,
-        verificationStatus: x.verificationStatus,
-        isPublished: Boolean(x.isPublished),
-        createdAt: toIso(x.createdAt),
-        updatedAt: toIso(x.updatedAt),
-      } as McqQuestion;
-    });
+    const [snap, c10Mcqs] = await Promise.all([
+      getDocs(query(collection(db, path), ...constraints)),
+      !filters?.includeDrafts ? loadClass10McqsForFilter(filters) : Promise.resolve([]),
+    ]);
+    const items = snap.docs.map(hydrateMcqDoc);
 
     if (!filters?.includeDrafts) {
       const seen = new Set(items.map((q) => q.id));
+      for (const q of c10Mcqs) {
+        if (!seen.has(q.id)) {
+          items.push(q);
+          seen.add(q.id);
+        }
+      }
       for (const q of packMcqs) {
         if (!q.isPublished) continue;
         if (filters?.subjectId && q.subjectId !== filters.subjectId) continue;
         if (filters?.chapterId && q.chapterId !== filters.chapterId) continue;
+        if (filters?.classId && q.classId && q.classId !== filters.classId) continue;
         if (!seen.has(q.id)) {
           items.push({ ...q, createdAt: '', updatedAt: '' });
           seen.add(q.id);
@@ -391,22 +551,180 @@ export async function fetchMcqQuestions(filters?: {
     return items;
   } catch (error) {
     if (!filters?.includeDrafts) {
-      return packMcqs
+      const c10Mcqs = await loadClass10McqsForFilter(filters);
+      const seen = new Set(c10Mcqs.map((q) => q.id));
+      const legacy = packMcqs
         .filter((q) => {
-          if (!q.isPublished) return false;
+          if (!q.isPublished || seen.has(q.id)) return false;
           if (filters?.subjectId && q.subjectId !== filters.subjectId) return false;
           if (filters?.chapterId && q.chapterId !== filters.chapterId) return false;
+          if (filters?.classId && q.classId && q.classId !== filters.classId) return false;
           return true;
         })
         .map((q) => ({ ...q, createdAt: '', updatedAt: '' }));
+      return [...c10Mcqs, ...legacy];
     }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
+export async function fetchMcqQuestionsByIds(ids: string[]): Promise<McqQuestion[]> {
+  if (!ids.length) return [];
+  const resolved = new Map<string, McqQuestion>();
+
+  // 1. Resolve deterministic Class 10 IDs cleanly via lazy generator
+  if (ids.some((id) => id.startsWith('c10q-'))) {
+    const gen = await import('../data/class10/class10QuestionGenerator');
+    for (const q of gen.getClass10McqsByIds(ids)) {
+      resolved.set(q.id, q);
+    }
+  }
+
+  // 2. Check legacy/expanded packs
+  if (resolved.size < ids.length) {
+    const packMcqs = getExpandedMcqsPack();
+    const needed = new Set(ids.filter((id) => !resolved.has(id)));
+    for (const q of packMcqs) {
+      if (needed.has(q.id)) {
+        resolved.set(q.id, { ...q, createdAt: '', updatedAt: '' });
+        needed.delete(q.id);
+        if (needed.size === 0) break;
+      }
+    }
+  }
+
+  // 3. Fetch any remaining custom Firestore question documents individually
+  const missing = ids.filter((id) => !resolved.has(id));
+  if (missing.length > 0) {
+    await Promise.all(
+      missing.slice(0, 100).map(async (id) => {
+        try {
+          const snap = await getDoc(doc(db, 'questions', id));
+          if (snap.exists()) {
+            const x = snap.data();
+            resolved.set(snap.id, {
+              id: snap.id,
+              questionText: x.questionText,
+              options: x.options as [string, string, string, string],
+              correctIndex: x.correctIndex,
+              explanation: x.explanation || '',
+              wrongOptionReasons:
+                Array.isArray(x.wrongOptionReasons) && x.wrongOptionReasons.length === 4
+                  ? (x.wrongOptionReasons as [string, string, string, string])
+                  : undefined,
+              formulaHint: x.formulaHint || undefined,
+              questionTypeTag: x.questionTypeTag || undefined,
+              sourceCategory: x.sourceCategory || undefined,
+              subjectId: x.subjectId,
+              chapterId: x.chapterId,
+              bookId: x.bookId || undefined,
+              topicId: x.topicId || '',
+              classId: x.classId || '',
+              difficulty: x.difficulty,
+              source: x.source,
+              verificationStatus: x.verificationStatus,
+              isPublished: Boolean(x.isPublished),
+              createdAt: toIso(x.createdAt),
+              updatedAt: toIso(x.updatedAt),
+            });
+          }
+        } catch {
+          // Ignore deleted or unreadable question ref
+        }
+      })
+    );
+  }
+
+  return ids.map((id) => resolved.get(id)).filter((q): q is McqQuestion => Boolean(q));
+}
+
+export async function fetchMcqQuestionsPage(params: {
+  subjectId?: string;
+  chapterId?: string;
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  includeDrafts?: boolean;
+}): Promise<PagedResult<McqQuestion>> {
+  const path = 'questions';
+  const pageSize = Math.max(10, Math.min(100, params.pageSize || 30));
+  try {
+    const constraints = [];
+    if (!params.includeDrafts) constraints.push(where('isPublished', '==', true));
+    if (params.subjectId) constraints.push(where('subjectId', '==', params.subjectId));
+    if (params.chapterId) constraints.push(where('chapterId', '==', params.chapterId));
+    if (params.cursor) constraints.push(startAfter(params.cursor));
+    constraints.push(limit(pageSize + 1));
+
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    return {
+      items: docs.map(hydrateMcqDoc),
+      lastDoc: docs.length > 0 ? docs[docs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function hydrateCqDoc(d: QueryDocumentSnapshot<DocumentData>): CqQuestion {
+  const x = d.data();
+  return {
+    id: d.id,
+    stem: x.stem,
+    partKa: x.partKa,
+    partKha: x.partKha,
+    partGa: x.partGa,
+    partGha: x.partGha,
+    modelAnswerKa: x.modelAnswerKa,
+    modelAnswerKha: x.modelAnswerKha,
+    modelAnswerGa: x.modelAnswerGa,
+    modelAnswerGha: x.modelAnswerGha,
+    markingGuideline: x.markingGuideline,
+    marksBreakdown: Array.isArray(x.marksBreakdown) && x.marksBreakdown.length === 4
+      ? (x.marksBreakdown as [number, number, number, number])
+      : [1, 2, 3, 4],
+    writingGuidelines: x.writingGuidelines || undefined,
+    rubricCriteria: Array.isArray(x.rubricCriteria) ? x.rubricCriteria : undefined,
+    subjectId: x.subjectId,
+    chapterId: x.chapterId,
+    bookId: x.bookId || undefined,
+    classId: x.classId || '',
+    source: x.source,
+    sourceCategory: (x.sourceCategory as QuestionSourceBucket) || undefined,
+    verificationStatus: x.verificationStatus,
+    isPublished: Boolean(x.isPublished),
+    createdAt: toIso(x.createdAt),
+    updatedAt: toIso(x.updatedAt),
+  };
+}
+
+async function loadClass10CqsForFilter(filters?: {
+  subjectId?: string;
+  chapterId?: string;
+  classId?: string;
+}): Promise<CqQuestion[]> {
+  const isC10Chapter = Boolean(filters?.chapterId?.startsWith('c10-'));
+  const isC10Subject = Boolean(filters?.subjectId?.startsWith('c10-'));
+  const isC10Class = filters?.classId === 'class-10';
+  const noScope = !filters?.chapterId && !filters?.subjectId && !filters?.classId;
+  if (!isC10Chapter && !isC10Subject && !isC10Class && !noScope) return [];
+
+  const gen = await import('../data/class10/class10QuestionGenerator');
+  if (isC10Chapter && filters?.chapterId) {
+    return gen.getClass10ChapterCqs(filters.chapterId);
+  }
+  if (isC10Subject && filters?.subjectId) {
+    return gen.getClass10SubjectCqs(filters.subjectId);
+  }
+  return gen.getClass10AllSummaryCqs(2);
+}
+
 export async function fetchCqQuestions(filters?: {
   subjectId?: string;
   chapterId?: string;
+  classId?: string;
   includeDrafts?: boolean;
 }): Promise<CqQuestion[]> {
   const path = 'cq_questions';
@@ -417,38 +735,25 @@ export async function fetchCqQuestions(filters?: {
     if (filters?.subjectId) constraints.push(where('subjectId', '==', filters.subjectId));
     if (filters?.chapterId) constraints.push(where('chapterId', '==', filters.chapterId));
     constraints.push(limit(filters?.subjectId || filters?.chapterId ? 250 : 1800));
-    const snap = await getDocs(query(collection(db, path), ...constraints));
-    const items = snap.docs.map((d) => {
-      const x = d.data();
-      return {
-        id: d.id,
-        stem: x.stem,
-        partKa: x.partKa,
-        partKha: x.partKha,
-        partGa: x.partGa,
-        partGha: x.partGha,
-        modelAnswerKa: x.modelAnswerKa,
-        modelAnswerKha: x.modelAnswerKha,
-        modelAnswerGa: x.modelAnswerGa,
-        modelAnswerGha: x.modelAnswerGha,
-        markingGuideline: x.markingGuideline,
-        subjectId: x.subjectId,
-        chapterId: x.chapterId,
-        classId: x.classId || '',
-        source: x.source,
-        verificationStatus: x.verificationStatus,
-        isPublished: Boolean(x.isPublished),
-        createdAt: toIso(x.createdAt),
-        updatedAt: toIso(x.updatedAt),
-      } as CqQuestion;
-    });
+    const [snap, c10Cqs] = await Promise.all([
+      getDocs(query(collection(db, path), ...constraints)),
+      !filters?.includeDrafts ? loadClass10CqsForFilter(filters) : Promise.resolve([]),
+    ]);
+    const items = snap.docs.map(hydrateCqDoc);
 
     if (!filters?.includeDrafts) {
       const seen = new Set(items.map((c) => c.id));
+      for (const c of c10Cqs) {
+        if (!seen.has(c.id)) {
+          items.push(c);
+          seen.add(c.id);
+        }
+      }
       for (const c of packCqs) {
         if (!c.isPublished) continue;
         if (filters?.subjectId && c.subjectId !== filters.subjectId) continue;
         if (filters?.chapterId && c.chapterId !== filters.chapterId) continue;
+        if (filters?.classId && c.classId && c.classId !== filters.classId) continue;
         if (!seen.has(c.id)) {
           items.push({ ...c, createdAt: '', updatedAt: '' });
           seen.add(c.id);
@@ -459,25 +764,88 @@ export async function fetchCqQuestions(filters?: {
     return items;
   } catch (error) {
     if (!filters?.includeDrafts) {
-      return packCqs
+      const c10Cqs = await loadClass10CqsForFilter(filters);
+      const seen = new Set(c10Cqs.map((c) => c.id));
+      const legacy = packCqs
         .filter((c) => {
-          if (!c.isPublished) return false;
+          if (!c.isPublished || seen.has(c.id)) return false;
           if (filters?.subjectId && c.subjectId !== filters.subjectId) return false;
           if (filters?.chapterId && c.chapterId !== filters.chapterId) return false;
+          if (filters?.classId && c.classId && c.classId !== filters.classId) return false;
           return true;
         })
         .map((c) => ({ ...c, createdAt: '', updatedAt: '' }));
+      return [...c10Cqs, ...legacy];
     }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
+export async function fetchCqQuestionsPage(params: {
+  subjectId?: string;
+  chapterId?: string;
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  includeDrafts?: boolean;
+}): Promise<PagedResult<CqQuestion>> {
+  const path = 'cq_questions';
+  const pageSize = Math.max(10, Math.min(100, params.pageSize || 25));
+  try {
+    const constraints = [];
+    if (!params.includeDrafts) constraints.push(where('isPublished', '==', true));
+    if (params.subjectId) constraints.push(where('subjectId', '==', params.subjectId));
+    if (params.chapterId) constraints.push(where('chapterId', '==', params.chapterId));
+    if (params.cursor) constraints.push(startAfter(params.cursor));
+    constraints.push(limit(pageSize + 1));
+
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    return {
+      items: docs.map(hydrateCqDoc),
+      lastDoc: docs.length > 0 ? docs[docs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function hydrateBoardQuestionDoc(d: QueryDocumentSnapshot<DocumentData>): BoardQuestion {
+  const x = d.data();
+  return {
+    id: d.id,
+    board: x.board,
+    year: x.year,
+    classId: x.classId || '',
+    groupId: x.groupId,
+    subjectId: x.subjectId,
+    chapterId: x.chapterId || '',
+    unitLabel: x.unitLabel || undefined,
+    questionType: x.questionType,
+    content: x.content,
+    source: x.source,
+    sourceCategory: (x.sourceCategory as QuestionSourceBucket) || undefined,
+    verificationStatus: x.verificationStatus,
+    isPublished: x.isPublished !== false,
+    createdAt: toIso(x.createdAt),
+  };
+}
+
 export async function fetchBoardQuestions(
   includeDrafts = false,
-  filters?: { subjectId?: string; chapterId?: string; board?: string; year?: number }
+  filters?: {
+    subjectId?: string;
+    chapterId?: string;
+    board?: string;
+    year?: number;
+    classId?: string;
+    questionType?: 'mcq' | 'cq';
+    verifiedOnly?: boolean;
+  }
 ): Promise<BoardQuestion[]> {
   const path = 'board_questions';
-  const packBoardQs = getExpandedBoardQuestionsPack();
+  const packBoardQs = [...CLASS10_VERIFIED_BOARD_QUESTIONS, ...getExpandedBoardQuestionsPack()];
   try {
     const constraints = [];
     if (!includeDrafts) constraints.push(where('isPublished', '==', true));
@@ -487,60 +855,84 @@ export async function fetchBoardQuestions(
     if (filters?.year) constraints.push(where('year', '==', filters.year));
     constraints.push(limit(filters?.subjectId ? 500 : 2500));
     const snap = await getDocs(query(collection(db, path), ...constraints));
-    const items = snap.docs.map((d) => {
-      const x = d.data();
-      return {
-        id: d.id,
-        board: x.board,
-        year: x.year,
-        classId: x.classId || '',
-        groupId: x.groupId,
-        subjectId: x.subjectId,
-        chapterId: x.chapterId || '',
-        questionType: x.questionType,
-        content: x.content,
-        source: x.source,
-        verificationStatus: x.verificationStatus,
-        createdAt: toIso(x.createdAt),
-      } as BoardQuestion;
-    });
+    const items = snap.docs.map(hydrateBoardQuestionDoc);
 
     if (!includeDrafts) {
       const seen = new Set(items.map((b) => b.id));
       for (const b of packBoardQs) {
-        if (!b.isPublished) continue;
+        if (b.isPublished === false) continue;
         if (filters?.subjectId && b.subjectId !== filters.subjectId) continue;
         if (filters?.chapterId && b.chapterId !== filters.chapterId) continue;
         if (filters?.board && b.board !== filters.board) continue;
         if (filters?.year && b.year !== filters.year) continue;
         if (!seen.has(b.id)) {
-          items.push({ ...b, createdAt: '' });
+          items.push({ ...b, createdAt: 'createdAt' in b ? (b.createdAt || '') : '' });
           seen.add(b.id);
         }
       }
     }
 
-    return items;
+    return items.filter((b) => {
+      if (filters?.classId && b.classId && b.classId !== filters.classId) return false;
+      if (filters?.questionType && b.questionType !== filters.questionType) return false;
+      if (filters?.verifiedOnly && b.verificationStatus !== 'verified') return false;
+      return true;
+    });
   } catch (error) {
     if (!includeDrafts) {
       return packBoardQs
         .filter((b) => {
-          if (!b.isPublished) return false;
+          if (b.isPublished === false) return false;
           if (filters?.subjectId && b.subjectId !== filters.subjectId) return false;
           if (filters?.chapterId && b.chapterId !== filters.chapterId) return false;
           if (filters?.board && b.board !== filters.board) return false;
           if (filters?.year && b.year !== filters.year) return false;
+          if (filters?.classId && b.classId && b.classId !== filters.classId) return false;
+          if (filters?.questionType && b.questionType !== filters.questionType) return false;
+          if (filters?.verifiedOnly && b.verificationStatus !== 'verified') return false;
           return true;
         })
-        .map((b) => ({ ...b, createdAt: '' }));
+        .map((b) => ({ ...b, createdAt: 'createdAt' in b ? (b.createdAt || '') : '' }));
     }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchBoardQuestionsPage(params: {
+  subjectId?: string;
+  board?: string;
+  year?: number;
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  includeDrafts?: boolean;
+}): Promise<PagedResult<BoardQuestion>> {
+  const path = 'board_questions';
+  const pageSize = Math.max(10, Math.min(100, params.pageSize || 30));
+  try {
+    const constraints = [];
+    if (!params.includeDrafts) constraints.push(where('isPublished', '==', true));
+    if (params.subjectId) constraints.push(where('subjectId', '==', params.subjectId));
+    if (params.board) constraints.push(where('board', '==', params.board));
+    if (params.year) constraints.push(where('year', '==', params.year));
+    if (params.cursor) constraints.push(startAfter(params.cursor));
+    constraints.push(limit(pageSize + 1));
+
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    return {
+      items: docs.map(hydrateBoardQuestionDoc),
+      lastDoc: docs.length > 0 ? docs[docs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
 export async function fetchExams(includeDrafts = false): Promise<Exam[]> {
   const path = 'exams';
-  const packExams = [...HSC_EXAMS_PACK, ...SCHOOL_EXAMS_PACK, ...TEN_YEAR_MODEL_EXAMS];
+  const packExams = [...CLASS10_EXAMS_PACK, ...HSC_EXAMS_PACK, ...SCHOOL_EXAMS_PACK, ...TEN_YEAR_MODEL_EXAMS];
   try {
     const q = includeDrafts
       ? query(collection(db, path), limit(400))
@@ -553,6 +945,7 @@ export async function fetchExams(includeDrafts = false): Promise<Exam[]> {
         title: x.title,
         instructions: x.instructions || '',
         subjectId: x.subjectId,
+        classId: x.classId || '',
         groupId: x.groupId,
         examCategory: (x.examCategory as ExamCategory) || 'subject',
         questionIds: Array.isArray(x.questionIds) ? x.questionIds : [],
@@ -1658,6 +2051,69 @@ export async function deleteSubjectDoc(subjectId: string, actor: { uid: string; 
   }
 }
 
+export async function upsertBook(
+  data: Omit<Book, 'createdAt' | 'updatedAt'>,
+  isNew: boolean,
+  actor: { uid: string; email: string }
+) {
+  const id = data.id || makeSlugId('book', data.titleEn);
+  const path = `books/${id}`;
+  const payload = {
+    id,
+    classId: data.classId,
+    subjectId: data.subjectId,
+    groupIds: data.groupIds,
+    paper: data.paper || 'Single',
+    code: (data.code || '').slice(0, 24),
+    titleBn: data.titleBn.slice(0, 180),
+    titleEn: data.titleEn.slice(0, 180),
+    publisher: (data.publisher || 'NCTB').slice(0, 80),
+    order: data.order ?? 1,
+    isPublished: data.isPublished,
+  };
+  try {
+    if (isNew) {
+      await setDoc(doc(db, 'books', id), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, 'books', id), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: isNew ? 'CREATE_BOOK' : 'UPDATE_BOOK',
+      targetCollection: 'books',
+      targetId: id,
+      summary: `${isNew ? 'Created' : 'Updated'} book ${data.titleEn}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteBookDoc(bookId: string, actor: { uid: string; email: string }) {
+  const path = `books/${bookId}`;
+  try {
+    await deleteDoc(doc(db, 'books', bookId));
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'DELETE_BOOK',
+      targetCollection: 'books',
+      targetId: bookId,
+      summary: `Deleted book ${bookId}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function upsertChapter(
   data: Omit<Chapter, 'createdAt' | 'updatedAt'>,
   isNew: boolean,
@@ -1665,29 +2121,27 @@ export async function upsertChapter(
 ) {
   const id = data.id || makeSlugId('ch', data.titleEn);
   const path = `chapters/${id}`;
+  const payload = {
+    id,
+    subjectId: data.subjectId,
+    ...(data.bookId ? { bookId: data.bookId.slice(0, 64) } : {}),
+    order: data.order,
+    titleBn: data.titleBn.slice(0, 180),
+    titleEn: data.titleEn.slice(0, 180),
+    summaryBn: (data.summaryBn || '').slice(0, 1000),
+    summaryEn: (data.summaryEn || '').slice(0, 1000),
+    isPublished: data.isPublished,
+  };
   try {
     if (isNew) {
       await setDoc(doc(db, 'chapters', id), {
-        id,
-        subjectId: data.subjectId,
-        order: data.order,
-        titleBn: data.titleBn.slice(0, 180),
-        titleEn: data.titleEn.slice(0, 180),
-        summaryBn: (data.summaryBn || '').slice(0, 1000),
-        summaryEn: (data.summaryEn || '').slice(0, 1000),
-        isPublished: data.isPublished,
+        ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(doc(db, 'chapters', id), {
-        subjectId: data.subjectId,
-        order: data.order,
-        titleBn: data.titleBn.slice(0, 180),
-        titleEn: data.titleEn.slice(0, 180),
-        summaryBn: (data.summaryBn || '').slice(0, 1000),
-        summaryEn: (data.summaryEn || '').slice(0, 1000),
-        isPublished: data.isPublished,
+        ...payload,
         updatedAt: serverTimestamp(),
       });
     }
@@ -1728,27 +2182,27 @@ export async function upsertTopic(
 ) {
   const id = data.id || makeSlugId('topic', data.titleEn);
   const path = `topics/${id}`;
+  const payload = {
+    id,
+    subjectId: data.subjectId,
+    chapterId: data.chapterId,
+    ...(data.bookId ? { bookId: data.bookId.slice(0, 64) } : {}),
+    ...(data.unitLabel ? { unitLabel: data.unitLabel.slice(0, 48) } : {}),
+    order: data.order,
+    titleBn: data.titleBn.slice(0, 180),
+    titleEn: data.titleEn.slice(0, 180),
+    isPublished: data.isPublished,
+  };
   try {
     if (isNew) {
       await setDoc(doc(db, 'topics', id), {
-        id,
-        subjectId: data.subjectId,
-        chapterId: data.chapterId,
-        order: data.order,
-        titleBn: data.titleBn.slice(0, 180),
-        titleEn: data.titleEn.slice(0, 180),
-        isPublished: data.isPublished,
+        ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(doc(db, 'topics', id), {
-        subjectId: data.subjectId,
-        chapterId: data.chapterId,
-        order: data.order,
-        titleBn: data.titleBn.slice(0, 180),
-        titleEn: data.titleEn.slice(0, 180),
-        isPublished: data.isPublished,
+        ...payload,
         updatedAt: serverTimestamp(),
       });
     }
@@ -1765,6 +2219,23 @@ export async function upsertTopic(
   }
 }
 
+export async function deleteTopicDoc(topicId: string, actor: { uid: string; email: string }) {
+  const path = `topics/${topicId}`;
+  try {
+    await deleteDoc(doc(db, 'topics', topicId));
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'DELETE_TOPIC',
+      targetCollection: 'topics',
+      targetId: topicId,
+      summary: `Deleted topic/unit ${topicId}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function upsertMcqQuestion(
   data: Omit<McqQuestion, 'createdAt' | 'updatedAt'>,
   isNew: boolean,
@@ -1772,19 +2243,25 @@ export async function upsertMcqQuestion(
 ) {
   const id = data.id || makeSlugId('mcq');
   const path = `questions/${id}`;
-  const payload = {
+  const payload = stripUndefinedFields({
     questionText: data.questionText.slice(0, 1500),
     options: data.options.map((o) => o.slice(0, 400)),
     correctIndex: data.correctIndex,
     explanation: data.explanation.slice(0, 2000),
+    wrongOptionReasons: data.wrongOptionReasons?.map((r) => r.slice(0, 400)),
+    formulaHint: data.formulaHint ? data.formulaHint.slice(0, 400) : undefined,
+    questionTypeTag: data.questionTypeTag,
+    sourceCategory: data.sourceCategory,
     subjectId: data.subjectId,
     chapterId: data.chapterId,
+    bookId: data.bookId ? data.bookId.slice(0, 64) : undefined,
     topicId: (data.topicId || '').slice(0, 64),
+    classId: data.classId ? data.classId.slice(0, 32) : undefined,
     difficulty: data.difficulty,
     source: data.source.slice(0, 180),
     verificationStatus: data.verificationStatus,
     isPublished: data.isPublished,
-  };
+  });
   try {
     if (isNew) {
       await setDoc(doc(db, 'questions', id), {
@@ -1835,7 +2312,7 @@ export async function upsertCqQuestion(
 ) {
   const id = data.id || makeSlugId('cq');
   const path = `cq_questions/${id}`;
-  const payload = {
+  const payload = stripUndefinedFields({
     stem: data.stem.slice(0, 3000),
     partKa: data.partKa.slice(0, 600),
     partKha: data.partKha.slice(0, 600),
@@ -1846,12 +2323,17 @@ export async function upsertCqQuestion(
     modelAnswerGa: data.modelAnswerGa.slice(0, 3000),
     modelAnswerGha: data.modelAnswerGha.slice(0, 3500),
     markingGuideline: data.markingGuideline.slice(0, 2000),
+    marksBreakdown: data.marksBreakdown,
+    writingGuidelines: data.writingGuidelines ? data.writingGuidelines.slice(0, 2000) : undefined,
+    rubricCriteria: data.rubricCriteria?.slice(0, 8).map((r) => r.slice(0, 400)),
     subjectId: data.subjectId,
     chapterId: data.chapterId,
+    bookId: data.bookId ? data.bookId.slice(0, 64) : undefined,
+    classId: data.classId ? data.classId.slice(0, 32) : undefined,
     source: data.source.slice(0, 180),
     verificationStatus: data.verificationStatus,
     isPublished: data.isPublished,
-  };
+  });
   try {
     if (isNew) {
       await setDoc(doc(db, 'cq_questions', id), {
@@ -1878,6 +2360,23 @@ export async function upsertCqQuestion(
   }
 }
 
+export async function deleteCqQuestion(id: string, actor: { uid: string; email: string }) {
+  const path = `cq_questions/${id}`;
+  try {
+    await deleteDoc(doc(db, 'cq_questions', id));
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'DELETE_CQ',
+      targetCollection: 'cq_questions',
+      targetId: id,
+      summary: `Deleted CQ ${id}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function upsertExam(
   data: Omit<Exam, 'createdAt' | 'updatedAt'>,
   isNew: boolean,
@@ -1885,10 +2384,11 @@ export async function upsertExam(
 ) {
   const id = data.id || makeSlugId('exam', data.title);
   const path = `exams/${id}`;
-  const payload = {
+  const payload = stripUndefinedFields({
     title: data.title.slice(0, 180),
     instructions: data.instructions.slice(0, 2000),
     subjectId: data.subjectId,
+    classId: data.classId ? data.classId.slice(0, 32) : undefined,
     groupId: data.groupId,
     examCategory: data.examCategory || 'subject',
     questionIds: data.questionIds.slice(0, 200),
@@ -1899,7 +2399,7 @@ export async function upsertExam(
     availableUntil: data.availableUntil,
     resultReleaseAt: data.resultReleaseAt,
     isPublished: data.isPublished,
-  };
+  });
   try {
     if (isNew) {
       await setDoc(doc(db, 'exams', id), {
@@ -1926,6 +2426,23 @@ export async function upsertExam(
   }
 }
 
+export async function deleteExamDoc(id: string, actor: { uid: string; email: string }) {
+  const path = `exams/${id}`;
+  try {
+    await deleteDoc(doc(db, 'exams', id));
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'DELETE_EXAM',
+      targetCollection: 'exams',
+      targetId: id,
+      summary: `Deleted exam ${id}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function upsertBoardQuestion(
   data: Omit<BoardQuestion, 'createdAt'> & { isPublished: boolean },
   isNew: boolean,
@@ -1933,18 +2450,21 @@ export async function upsertBoardQuestion(
 ) {
   const id = data.id || makeSlugId('bq');
   const path = `board_questions/${id}`;
-  const payload = {
+  const payload = stripUndefinedFields({
     board: data.board,
     year: data.year,
+    classId: data.classId ? data.classId.slice(0, 32) : undefined,
     groupId: data.groupId,
     subjectId: data.subjectId,
     chapterId: (data.chapterId || '').slice(0, 64),
+    unitLabel: data.unitLabel ? data.unitLabel.slice(0, 80) : undefined,
     questionType: data.questionType,
     content: data.content.slice(0, 4000),
     source: data.source.slice(0, 180),
+    sourceCategory: data.sourceCategory,
     verificationStatus: data.verificationStatus,
     isPublished: data.isPublished,
-  };
+  });
   try {
     if (isNew) {
       await setDoc(doc(db, 'board_questions', id), {
@@ -1968,6 +2488,23 @@ export async function upsertBoardQuestion(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteBoardQuestion(id: string, actor: { uid: string; email: string }) {
+  const path = `board_questions/${id}`;
+  try {
+    await deleteDoc(doc(db, 'board_questions', id));
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'DELETE_BOARD_Q',
+      targetCollection: 'board_questions',
+      targetId: id,
+      summary: `Deleted board question ${id}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -3414,10 +3951,18 @@ export interface BulkMcqInputItem {
   options: [string, string, string, string];
   correctIndex: 0 | 1 | 2 | 3;
   explanation?: string;
+  wrongOptionReasons?: [string, string, string, string];
+  formulaHint?: string;
+  questionTypeTag?: QuestionTypeTag;
+  sourceCategory?: QuestionSourceBucket;
   subjectId: string;
   chapterId: string;
+  bookId?: string;
+  topicId?: string;
+  classId?: string;
   difficulty?: 'easy' | 'medium' | 'hard';
   source?: string;
+  verificationStatus?: 'verified' | 'pending' | 'draft';
 }
 
 export async function bulkImportMcqQuestions(
@@ -3432,26 +3977,35 @@ export async function bulkImportMcqQuestions(
     const batch = writeBatch(db);
     for (const item of slice) {
       const ref = doc(collection(db, 'questions'));
-      batch.set(ref, {
-        questionText: item.questionText.trim().slice(0, 1500),
-        options: [
-          item.options[0].trim().slice(0, 400),
-          item.options[1].trim().slice(0, 400),
-          item.options[2].trim().slice(0, 400),
-          item.options[3].trim().slice(0, 400),
-        ],
-        correctIndex: item.correctIndex,
-        explanation: (item.explanation || '').trim().slice(0, 2000),
-        subjectId: item.subjectId,
-        chapterId: item.chapterId,
-        topicId: '',
-        difficulty: item.difficulty || 'medium',
-        source: (item.source || 'Bulk Import').slice(0, 180),
-        verificationStatus: 'verified',
-        isPublished: true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      batch.set(
+        ref,
+        stripUndefinedFields({
+          questionText: item.questionText.trim().slice(0, 1500),
+          options: [
+            item.options[0].trim().slice(0, 400),
+            item.options[1].trim().slice(0, 400),
+            item.options[2].trim().slice(0, 400),
+            item.options[3].trim().slice(0, 400),
+          ],
+          correctIndex: item.correctIndex,
+          explanation: (item.explanation || '').trim().slice(0, 2000),
+          wrongOptionReasons: item.wrongOptionReasons?.map((r) => r.trim().slice(0, 400)),
+          formulaHint: item.formulaHint?.trim().slice(0, 400),
+          questionTypeTag: item.questionTypeTag,
+          sourceCategory: item.sourceCategory || 'practice',
+          subjectId: item.subjectId,
+          chapterId: item.chapterId,
+          bookId: item.bookId?.slice(0, 64),
+          topicId: (item.topicId || '').slice(0, 64),
+          classId: item.classId?.slice(0, 32),
+          difficulty: item.difficulty || 'medium',
+          source: (item.source || 'Bulk Import').slice(0, 180),
+          verificationStatus: item.verificationStatus || 'pending',
+          isPublished: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
       imported++;
     }
     await batch.commit();
@@ -3464,6 +4018,107 @@ export async function bulkImportMcqQuestions(
     targetCollection: 'questions',
     targetId: 'bulk-batch',
     summary: `Bulk imported ${imported} MCQ questions`,
+  });
+  return imported;
+}
+
+export async function bulkImportCqQuestions(
+  items: Omit<CqQuestion, 'id' | 'createdAt' | 'updatedAt' | 'isPublished'>[],
+  actor: { uid: string; email: string }
+): Promise<number> {
+  if (items.length === 0) return 0;
+  const CHUNK_SIZE = 200;
+  let imported = 0;
+  for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+    const slice = items.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const item of slice) {
+      const ref = doc(collection(db, 'cq_questions'));
+      batch.set(
+        ref,
+        stripUndefinedFields({
+          stem: item.stem.slice(0, 3000),
+          partKa: item.partKa.slice(0, 600),
+          partKha: item.partKha.slice(0, 600),
+          partGa: item.partGa.slice(0, 800),
+          partGha: item.partGha.slice(0, 800),
+          modelAnswerKa: item.modelAnswerKa.slice(0, 1500),
+          modelAnswerKha: item.modelAnswerKha.slice(0, 2000),
+          modelAnswerGa: item.modelAnswerGa.slice(0, 3000),
+          modelAnswerGha: item.modelAnswerGha.slice(0, 3500),
+          markingGuideline: (item.markingGuideline || 'ক=১, খ=২, গ=৩, ঘ=৪').slice(0, 2000),
+          marksBreakdown: item.marksBreakdown || [1, 2, 3, 4],
+          writingGuidelines: item.writingGuidelines?.slice(0, 2000),
+          rubricCriteria: item.rubricCriteria?.slice(0, 8),
+          subjectId: item.subjectId,
+          chapterId: item.chapterId,
+          bookId: item.bookId,
+          classId: item.classId,
+          source: (item.source || 'Bulk Import').slice(0, 180),
+          verificationStatus: item.verificationStatus || 'pending',
+          isPublished: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      imported++;
+    }
+    await batch.commit();
+  }
+  await logAdminAudit({
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    action: 'BULK_IMPORT_CQS',
+    targetCollection: 'cq_questions',
+    targetId: 'bulk-batch',
+    summary: `Bulk imported ${imported} CQ questions`,
+  });
+  return imported;
+}
+
+export async function bulkImportBoardQuestions(
+  items: Omit<BoardQuestion, 'id' | 'createdAt'>[],
+  actor: { uid: string; email: string }
+): Promise<number> {
+  if (items.length === 0) return 0;
+  const CHUNK_SIZE = 200;
+  let imported = 0;
+  for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+    const slice = items.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const item of slice) {
+      const ref = doc(collection(db, 'board_questions'));
+      batch.set(
+        ref,
+        stripUndefinedFields({
+          board: item.board,
+          year: item.year,
+          classId: item.classId,
+          groupId: item.groupId,
+          subjectId: item.subjectId,
+          chapterId: (item.chapterId || '').slice(0, 64),
+          unitLabel: item.unitLabel?.slice(0, 80),
+          questionType: item.questionType,
+          content: item.content.slice(0, 4000),
+          source: item.source.slice(0, 180),
+          sourceCategory: item.sourceCategory || 'board',
+          verificationStatus: item.verificationStatus || 'verified',
+          isPublished: item.isPublished ?? true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      imported++;
+    }
+    await batch.commit();
+  }
+  await logAdminAudit({
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    action: 'BULK_IMPORT_BOARD_QS',
+    targetCollection: 'board_questions',
+    targetId: 'bulk-batch',
+    summary: `Bulk imported ${imported} board questions`,
   });
   return imported;
 }
@@ -4339,6 +4994,203 @@ export async function fetchSecurityLogs(): Promise<SecurityLog[]> {
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
+
+// -----------------------------------------------------------------------------
+// SSC English Blueprint & Interactive Practice Tasks (Class 10 Dedicated Studio)
+// -----------------------------------------------------------------------------
+
+export async function fetchEnglishBlueprint(
+  classId: AcademicClassId = 'class-10'
+): Promise<EnglishExamBlueprint> {
+  const id = `ssc-english-${classId}`;
+  try {
+    const snap = await getDoc(doc(db, 'english_blueprints', id));
+    if (snap.exists()) {
+      const x = snap.data();
+      return {
+        id: snap.id,
+        classId: (x.classId as AcademicClassId) || classId,
+        titleBn: x.titleBn || DEFAULT_SSC_ENGLISH_BLUEPRINT.titleBn,
+        titleEn: x.titleEn || DEFAULT_SSC_ENGLISH_BLUEPRINT.titleEn,
+        paper1TotalMarks: x.paper1TotalMarks ?? 100,
+        paper2TotalMarks: x.paper2TotalMarks ?? 100,
+        sections: Array.isArray(x.sections)
+          ? (x.sections as EnglishBlueprintSection[])
+          : DEFAULT_SSC_ENGLISH_BLUEPRINT.sections,
+        updatedBy: x.updatedBy || 'admin',
+        updatedAt: toIso(x.updatedAt) || DEFAULT_SSC_ENGLISH_BLUEPRINT.updatedAt,
+      };
+    }
+  } catch {
+    // Fallback cleanly to official NCTB default blueprint
+  }
+  return DEFAULT_SSC_ENGLISH_BLUEPRINT;
+}
+
+export async function saveEnglishBlueprint(
+  data: Omit<EnglishExamBlueprint, 'updatedAt' | 'updatedBy'>,
+  actor: { uid: string; email: string }
+) {
+  const id = data.id || `ssc-english-${data.classId}`;
+  const path = `english_blueprints/${id}`;
+  try {
+    await setDoc(
+      doc(db, 'english_blueprints', id),
+      stripUndefinedFields({
+        id,
+        classId: data.classId,
+        titleBn: data.titleBn.slice(0, 200),
+        titleEn: data.titleEn.slice(0, 200),
+        paper1TotalMarks: data.paper1TotalMarks,
+        paper2TotalMarks: data.paper2TotalMarks,
+        sections: data.sections,
+        updatedBy: actor.uid,
+        updatedAt: serverTimestamp(),
+      }),
+      { merge: true }
+    );
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'UPDATE_ENGLISH_BLUEPRINT',
+      targetCollection: 'english_blueprints',
+      targetId: id,
+      summary: `Updated SSC English Blueprint (${data.classId})`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchEnglishTasks(
+  filters?: { classId?: string; paper?: EnglishPaperType; sectionType?: EnglishSectionType },
+  includeDrafts = false
+): Promise<EnglishTaskItem[]> {
+  const path = 'english_tasks';
+  const matchPack = (t: EnglishTaskItem) => {
+    if (!includeDrafts && !t.isPublished) return false;
+    if (filters?.classId && t.classId !== filters.classId) return false;
+    if (filters?.paper && t.paper !== filters.paper) return false;
+    if (filters?.sectionType && t.sectionType !== filters.sectionType) return false;
+    return true;
+  };
+  try {
+    const constraints = [];
+    if (!includeDrafts) constraints.push(where('isPublished', '==', true));
+    if (filters?.classId) constraints.push(where('classId', '==', filters.classId));
+    if (filters?.paper) constraints.push(where('paper', '==', filters.paper));
+    if (filters?.sectionType) constraints.push(where('sectionType', '==', filters.sectionType));
+    constraints.push(limit(300));
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const items = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        classId: (x.classId as AcademicClassId) || 'class-10',
+        paper: x.paper as EnglishPaperType,
+        sectionType: x.sectionType as EnglishSectionType,
+        title: x.title,
+        passageText: x.passageText || undefined,
+        prompt: x.prompt,
+        marks: x.marks ?? 5,
+        difficulty: x.difficulty || 'medium',
+        subQuestions: Array.isArray(x.subQuestions) ? x.subQuestions : undefined,
+        modelAnswer: x.modelAnswer,
+        explanation: x.explanation || '',
+        grammarRule: x.grammarRule || undefined,
+        writingTips: x.writingTips || undefined,
+        source: x.source || 'RH Learn SSC English Bank',
+        isPublished: Boolean(x.isPublished),
+        createdAt: toIso(x.createdAt),
+        updatedAt: toIso(x.updatedAt),
+      } as EnglishTaskItem;
+    });
+    if (!includeDrafts) {
+      const seen = new Set(items.map((t) => t.id));
+      for (const t of CLASS10_ENGLISH_TASKS_PACK) {
+        if (matchPack(t) && !seen.has(t.id)) {
+          items.push(t);
+          seen.add(t.id);
+        }
+      }
+    }
+    return items;
+  } catch (error) {
+    if (!includeDrafts) {
+      return CLASS10_ENGLISH_TASKS_PACK.filter(matchPack);
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertEnglishTask(
+  data: Omit<EnglishTaskItem, 'createdAt' | 'updatedAt'>,
+  isNew: boolean,
+  actor: { uid: string; email: string }
+) {
+  const id = data.id || makeSlugId('eng', data.sectionType);
+  const path = `english_tasks/${id}`;
+  const payload = stripUndefinedFields({
+    id,
+    classId: data.classId,
+    paper: data.paper,
+    sectionType: data.sectionType,
+    title: data.title.slice(0, 200),
+    passageText: data.passageText ? data.passageText.slice(0, 6000) : undefined,
+    prompt: data.prompt.slice(0, 3000),
+    marks: data.marks ?? 5,
+    difficulty: data.difficulty,
+    subQuestions: data.subQuestions,
+    modelAnswer: data.modelAnswer.slice(0, 6000),
+    explanation: data.explanation.slice(0, 2500),
+    grammarRule: data.grammarRule ? data.grammarRule.slice(0, 1200) : undefined,
+    writingTips: data.writingTips ? data.writingTips.slice(0, 1200) : undefined,
+    source: data.source.slice(0, 180),
+    isPublished: data.isPublished,
+  });
+  try {
+    if (isNew) {
+      await setDoc(doc(db, 'english_tasks', id), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, 'english_tasks', id), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: isNew ? 'CREATE_ENGLISH_TASK' : 'UPDATE_ENGLISH_TASK',
+      targetCollection: 'english_tasks',
+      targetId: id,
+      summary: `${isNew ? 'Created' : 'Updated'} SSC English task (${data.sectionType})`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteEnglishTask(id: string, actor: { uid: string; email: string }) {
+  const path = `english_tasks/${id}`;
+  try {
+    await deleteDoc(doc(db, 'english_tasks', id));
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'DELETE_ENGLISH_TASK',
+      targetCollection: 'english_tasks',
+      targetId: id,
+      summary: `Deleted SSC English task ${id}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 
 
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -12,11 +12,13 @@ import {
   FileText,
   ClipboardCheck,
   Landmark,
+  Languages,
   Megaphone,
   BarChart3,
   ShieldCheck,
   History,
   Settings,
+  BookOpenCheck,
   BookMarked,
   Flag,
   LifeBuoy,
@@ -28,6 +30,7 @@ import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PwaControls';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { useModalOverlayLock } from '../hooks/useModalOverlayLock';
 import { AdminRoleType } from '../types';
 
 interface AdminLayoutProps {
@@ -39,13 +42,13 @@ export function canAccessAdminSection(role: AdminRoleType | null, sectionKey: st
   if (!role) return false;
   if (role === 'super_admin' || role === 'admin') return true;
   const map: Record<string, Set<string>> = {
-    content_manager: new Set(['', 'classes', 'groups', 'subjects', 'chapters', 'topics', 'questions', 'cq', 'board-questions', 'ecosystem', 'notices']),
-    question_manager: new Set(['', 'questions', 'cq', 'board-questions', 'exams']),
-    teacher: new Set(['', 'questions', 'cq', 'exams', 'ecosystem', 'moderation']),
+    content_manager: new Set(['', 'classes', 'groups', 'subjects', 'books', 'chapters', 'topics', 'english-ssc', 'questions', 'cq', 'board-questions', 'ecosystem', 'notices']),
+    question_manager: new Set(['', 'questions', 'cq', 'board-questions', 'english-ssc', 'exams']),
+    teacher: new Set(['', 'questions', 'cq', 'english-ssc', 'exams', 'ecosystem', 'moderation']),
     moderator: new Set(['', 'moderation', 'students', 'notices']),
     support_manager: new Set(['', 'support', 'students', 'notices']),
     analyst: new Set(['', 'reports', 'audit-logs', 'students']),
-    exam_manager: new Set(['', 'exams', 'questions', 'reports']),
+    exam_manager: new Set(['', 'exams', 'english-ssc', 'questions', 'reports']),
     viewer: new Set(['', 'reports']),
   };
   return Boolean(map[role]?.has(sectionKey));
@@ -56,36 +59,29 @@ export function AdminLayout({ title, children }: AdminLayoutProps) {
   const { adminRole, logout } = useAuth();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const contentShellRef = useRef<HTMLDivElement>(null);
+
+  useModalOverlayLock(sidebarOpen, () => setSidebarOpen(false), {
+    lockRoot: false,
+    closeOnDesktopWidth: 1024,
+  });
 
   useEffect(() => {
-    if (!sidebarOpen) return;
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevBodyOverflow = document.body.style.overflow;
-    const prevBodyTouchAction = document.body.style.touchAction;
-
-    document.documentElement.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
-    document.body.style.touchAction = 'none';
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSidebarOpen(false);
-      }
-    };
-    const onResize = () => {
-      if (window.innerWidth >= 1024) {
-        setSidebarOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onResize);
+    const el = contentShellRef.current;
+    if (!el) return;
+    if (sidebarOpen) {
+      el.setAttribute('inert', '');
+      el.setAttribute('aria-hidden', 'true');
+      el.style.pointerEvents = 'none';
+    } else {
+      el.removeAttribute('inert');
+      el.removeAttribute('aria-hidden');
+      el.style.pointerEvents = '';
+    }
     return () => {
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.overflow = prevBodyOverflow;
-      document.body.style.touchAction = prevBodyTouchAction;
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
+      el.removeAttribute('inert');
+      el.removeAttribute('aria-hidden');
+      el.style.pointerEvents = '';
     };
   }, [sidebarOpen]);
 
@@ -109,8 +105,10 @@ export function AdminLayout({ title, children }: AdminLayoutProps) {
     { key: 'classes', label: t('শ্রেণি ব্যবস্থাপনা', 'Classes'), icon: GraduationCap },
     { key: 'groups', label: t('বিভাগ ব্যবস্থাপনা', 'Groups'), icon: Layers },
     { key: 'subjects', label: t('বিষয় ব্যবস্থাপনা', 'Subjects'), icon: BookOpen },
+    { key: 'books', label: t('বই ব্যবস্থাপনা', 'Books'), icon: BookOpenCheck },
     { key: 'chapters', label: t('অধ্যায় ব্যবস্থাপনা', 'Chapters'), icon: ListOrdered },
-    { key: 'topics', label: t('টপিক ব্যবস্থাপনা', 'Topics'), icon: Tag },
+    { key: 'topics', label: t('ইউনিট ও টপিক', 'Units & Topics'), icon: Tag },
+    { key: 'english-ssc', label: t('SSC English কাঠামো', 'SSC English Setup'), icon: Languages },
     { key: 'questions', label: t('MCQ প্রশ্নব্যাংক', 'MCQ Bank'), icon: HelpCircle },
     { key: 'cq', label: t('CQ সৃজনশীল', 'CQ Bank'), icon: FileText },
     { key: 'exams', label: t('পরীক্ষা ব্যবস্থাপনা', 'Exams'), icon: ClipboardCheck },
@@ -128,22 +126,27 @@ export function AdminLayout({ title, children }: AdminLayoutProps) {
   const isActive = (path: string) => location.pathname === path;
 
   return (
-    <div className="min-h-screen flex bg-[#F7F5F0] dark:bg-[#101714] text-[#202824] dark:text-[#F2EFE9]">
+    <div className="relative z-10 min-h-screen flex bg-transparent text-[#1B2420] dark:text-[#F2EFE9]">
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/45 lg:hidden touch-none"
-          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-[60] bg-[#0B1410]/60 backdrop-blur-[3px] lg:hidden touch-none overscroll-none select-none"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onTouchMove={(e) => e.stopPropagation()}
           aria-hidden="true"
         />
       )}
 
       <aside
+        role={sidebarOpen ? 'dialog' : undefined}
         aria-modal={sidebarOpen ? 'true' : undefined}
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#FFFFFF] dark:bg-[#17211D] border-r border-[#202824]/10 dark:border-white/10 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-[70] w-64 bg-[#FFFFFF]/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-r border-[#1B3B31]/10 dark:border-white/10 flex flex-col transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full pointer-events-none lg:pointer-events-auto'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-[#202824]/10 dark:border-white/10 shrink-0">
+        <div className="h-16 px-5 flex items-center justify-between border-b border-[#1B3B31]/10 dark:border-white/10 shrink-0">
           <Link to={buildPath('')} onClick={() => setSidebarOpen(false)}>
             <BrandLogo size="sm" />
           </Link>
@@ -151,9 +154,10 @@ export function AdminLayout({ title, children }: AdminLayoutProps) {
             type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label={t('মেনু বন্ধ করুন', 'Close menu')}
-            className="lg:hidden p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5"
+            className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#1B3B31]/15 dark:border-white/15 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
+            <span>{t('বন্ধ', 'Close')}</span>
           </button>
         </div>
 
@@ -202,8 +206,8 @@ export function AdminLayout({ title, children }: AdminLayoutProps) {
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 px-4 sm:px-8 border-b border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF]/85 dark:bg-[#17211D]/85 backdrop-blur-sm flex items-center justify-between gap-4 sticky top-0 z-30">
+      <div ref={contentShellRef} className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 px-4 sm:px-8 border-b border-[#1B3B31]/10 dark:border-white/10 bg-[#FFFFFF]/88 dark:bg-[#131F1B]/88 backdrop-blur-md flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

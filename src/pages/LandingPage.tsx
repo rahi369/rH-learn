@@ -268,7 +268,7 @@ export function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F5F0] dark:bg-[#101714] text-[#202824] dark:text-[#F2EFE9]">
+    <div className="relative z-10 min-h-screen flex flex-col bg-transparent text-[#1B2420] dark:text-[#F2EFE9]">
       <Navbar />
 
       <main className="flex-1">
@@ -322,7 +322,7 @@ export function LandingPage() {
             </div>
 
             <div className="lg:col-span-6 flex">
-              <div className="w-full rounded-xl border border-[#202824]/12 dark:border-white/12 bg-[#FFFFFF] dark:bg-[#17211D] p-5 sm:p-6 flex flex-col justify-between space-y-5">
+              <div className="w-full rounded-2xl border border-[#1B3B31]/14 dark:border-[#D8B878]/20 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 backdrop-blur-xs shadow-lg shadow-[#1B3B31]/5 dark:shadow-black/30 p-5 sm:p-6 flex flex-col justify-between space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#202824]/10 dark:border-white/10">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[#315B4D] dark:text-[#D8B878]">
@@ -431,7 +431,7 @@ export function LandingPage() {
         </section>
 
         {/* Academic Hierarchy & Class 6–12 Group Explorer */}
-        <section className="border-t border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] py-14 sm:py-16">
+        <section className="border-t border-[#1B3B31]/10 dark:border-white/10 bg-[#FFFFFF]/82 dark:bg-[#131F1B]/82 backdrop-blur-xs py-14 sm:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div className="space-y-2 max-w-2xl">
@@ -593,7 +593,7 @@ export function LandingPage() {
                 <Link
                   key={pillar.index}
                   to={pillar.to}
-                  className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-3 hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 transition-colors block"
+                  className="rounded-2xl border border-[#1B3B31]/12 dark:border-white/12 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 backdrop-blur-xs p-6 space-y-3 hover:border-[#1B3B31]/40 dark:hover:border-[#D8B878]/50 hover:shadow-md transition-all block"
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-medium text-[#315B4D] dark:text-[#D8B878]">

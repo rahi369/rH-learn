@@ -6,7 +6,7 @@ import type {
   Subject,
 } from '../types';
 
-export type QuestionSourceCategory = 'all' | 'textbook' | 'board' | 'college';
+export type QuestionSourceCategory = 'all' | 'textbook' | 'board' | 'college' | 'practice';
 
 export interface Sm2CardRecord {
   intervalDays: number;
@@ -235,13 +235,28 @@ export function matchesStudentClassAndGroup(
 }
 
 /**
- * Classifies a question source into one of 3 clear buckets:
+ * Classifies a question source into one of 4 clear buckets:
  * - 'textbook': NCTB অনুশীলনী / Textbook Exercise
  * - 'board': বিগত বোর্ড প্রশ্ন / Board Archive
  * - 'college': শীর্ষ কলেজ টেস্ট / College Test Exam
+ * - 'practice': RH Learn Practice Question Bank
  */
-export function classifyQuestionSource(source?: string): Exclude<QuestionSourceCategory, 'all'> {
+export function classifyQuestionSource(
+  source?: string,
+  explicitCategory?: QuestionSourceCategory
+): Exclude<QuestionSourceCategory, 'all'> {
+  if (explicitCategory && explicitCategory !== 'all') {
+    return explicitCategory;
+  }
   const s = (source || '').toLowerCase();
+  if (
+    s.includes('practice') ||
+    s.includes('rh learn') ||
+    s.includes('nctb aligned') ||
+    s.includes('অনুশীলন ব্যাংক')
+  ) {
+    return 'practice';
+  }
   if (
     s.includes('অনুশীলনী') ||
     s.includes('textbook') ||

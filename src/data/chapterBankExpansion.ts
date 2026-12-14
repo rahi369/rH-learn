@@ -90,9 +90,12 @@ function clampText(text: string, maxLen: number): string {
 }
 
 function makeSourceTag(classId: string, seedNum: number): string {
+  if (classId === 'class-10') {
+    return 'RH Learn SSC Practice Bank (NCTB Aligned)';
+  }
   const stage = classId.startsWith('hsc-')
     ? 'HSC'
-    : classId === 'class-9' || classId === 'class-10'
+    : classId === 'class-9'
     ? 'SSC'
     : `NCTB ${classId.toUpperCase()}`;
 
@@ -1481,6 +1484,8 @@ function buildAllExpandedBanks(): void {
   for (let chIdx = 0; chIdx < ALL_CHAPTERS_LIST.length; chIdx++) {
     const chapter = ALL_CHAPTERS_LIST[chIdx];
     const subject = SUBJECT_BY_ID.get(chapter.subjectId);
+    // Class 10 now uses the dedicated NCTB Curriculum + Question Generator & Verified Board Archive
+    if (subject?.classId === 'class-10') continue;
     const entry = MERGED_ATLAS[chapter.id];
     if (!subject || !entry) continue;
 

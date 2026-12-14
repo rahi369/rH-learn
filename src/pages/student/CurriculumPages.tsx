@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -7,10 +7,14 @@ import {
   BookOpen,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   FileText,
   Flag,
   Landmark,
+  Layers,
   Search,
+  ShieldCheck,
   Sparkles,
   Wrench,
 } from 'lucide-react';
@@ -22,6 +26,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import {
   fetchBoardQuestions,
+  fetchBooks,
   fetchChapters,
   fetchClasses,
   fetchLessons,
@@ -42,6 +47,7 @@ import {
 import {
   AcademicClass,
   BoardQuestion,
+  Book,
   Chapter,
   EducationBoard,
   HscGroupId,
@@ -60,7 +66,11 @@ export function SubjectsPage() {
   const [loading, setLoading] = useState(true);
   const [classes, setClasses] = useState<AcademicClass[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [books, setBooks] = useState<Book[]>([]);
   const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [chapterTopics, setChapterTopics] = useState<Topic[]>([]);
+  const [selectedBookId, setSelectedBookId] = useState<string>('all');
+  const [expandedUnitsChapterId, setExpandedUnitsChapterId] = useState<string | null>(null);
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [selectedGroup, setSelectedGroup] = useState<HscGroupId | 'all'>('all');
   const [showAllYears, setShowAllYears] = useState(false);
@@ -79,20 +89,31 @@ export function SubjectsPage() {
     let active = true;
     async function load() {
       setLoading(true);
+      setSelectedBookId('all');
       try {
-        const [cls, subjs] = await Promise.all([fetchClasses(false), fetchSubjects(false)]);
+        const [cls, subjs, bkList] = await Promise.all([
+          fetchClasses(false),
+          fetchSubjects(false),
+          fetchBooks(subjectId ? { subjectId } : undefined),
+        ]);
         if (!active) return;
         const pack = subjs.length === 0 ? loadOfflineStudyPack(profile?.classId || 'hsc-1st') : null;
         setClasses(cls);
         setSubjects(subjs.length > 0 ? subjs : pack?.subjects || []);
+        setBooks(bkList);
         if (subjectId) {
-          const chs = await fetchChapters(subjectId, false);
+          const [chs, allTops] = await Promise.all([
+            fetchChapters(subjectId, false),
+            fetchTopics(undefined, false),
+          ]);
           if (active) {
-            setChapters(
+            const resolvedChs =
               chs.length > 0
                 ? chs
-                : (pack?.chapters || []).filter((c) => c.subjectId === subjectId)
-            );
+                : (pack?.chapters || []).filter((c) => c.subjectId === subjectId);
+            setChapters(resolvedChs);
+            const chIds = new Set(resolvedChs.map((c) => c.id));
+            setChapterTopics(allTops.filter((tp) => chIds.has(tp.chapterId)));
           }
         }
       } catch (err) {
@@ -173,6 +194,13 @@ export function SubjectsPage() {
       );
     }
 
+    const isClass10Subject = activeSubject?.classId === 'class-10' || subjectId.startsWith('c10-');
+    const subjectBooks = books.filter((b) => b.subjectId === subjectId);
+    const visibleChapters =
+      selectedBookId === 'all'
+        ? chapters
+        : chapters.filter((ch) => !ch.bookId || ch.bookId === selectedBookId);
+
     return (
       <StudentLayout
         title={
@@ -197,7 +225,16 @@ export function SubjectsPage() {
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>{t('সব বিষয়ে ফিরুন', 'Back to Subjects')}</span>
             </Link>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {subjectId === 'c10-english' && (
+                <Link
+                  to="/english-ssc"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D8B878] text-[#101714] text-xs font-bold min-h-[38px]"
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('SSC English Studio (Paper 1 & 2)', 'SSC English Studio (Paper 1 & 2)')}</span>
+                </Link>
+              )}
               <Link
                 to={`/practice?subject=${subjectId}`}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold min-h-[38px]"
@@ -212,8 +249,79 @@ export function SubjectsPage() {
                 <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t('CQ অনুশীলন', 'Practice CQ')}</span>
               </Link>
+              {isClass10Subject && (
+                <>
+                  <Link
+                    to={`/custom-exam?subject=${subjectId}&mode=full_book`}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#203A32]/25 dark:border-[#D8B878]/35 text-xs font-semibold min-h-[38px]"
+                  >
+                    <span>{t('ফুল বুক টেস্ট', 'Full Book Test')}</span>
+                  </Link>
+                  <Link
+                    to={`/custom-exam?subject=${subjectId}&mode=revision`}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold min-h-[38px]"
+                  >
+                    <span>{t('রিভিশন টেস্ট', 'Revision Test')}</span>
+                  </Link>
+                  <Link
+                    to={`/exams?subject=${subjectId}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold min-h-[38px]"
+                  >
+                    <span>{t('মডেল টেস্ট', 'Model Test')}</span>
+                  </Link>
+                  <Link
+                    to={`/board-questions?subject=${subjectId}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold min-h-[38px]"
+                  >
+                    <span>{t('বোর্ড প্রশ্ন', 'Board Questions')}</span>
+                  </Link>
+                </>
+              )}
             </div>
           </div>
+
+          {/* NCTB Books Selector for multi-book / Class 10 subjects */}
+          {subjectBooks.length > 0 && (
+            <section className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878] flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('NCTB পাঠ্যবই ও খণ্ড তালিকা', 'NCTB Prescribed Books')}</span>
+                </p>
+                <span className="text-xs font-mono text-[#202824]/60 dark:text-[#F2EFE9]/60">
+                  {t(`${subjectBooks.length}টি বই`, `${subjectBooks.length} book(s)`)}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedBookId('all')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    selectedBookId === 'all'
+                      ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                      : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/10 dark:border-white/10'
+                  }`}
+                >
+                  {t('সব বই ও অধ্যায়', 'All Books')}
+                </button>
+                {subjectBooks.map((bk) => (
+                  <button
+                    key={bk.id}
+                    type="button"
+                    onClick={() => setSelectedBookId(bk.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors text-left ${
+                      selectedBookId === bk.id
+                        ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
+                        : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/10 dark:border-white/10'
+                    }`}
+                  >
+                    {lang === 'bn' ? bk.titleBn : bk.titleEn}
+                    {bk.paper ? ` (${bk.paper})` : ''}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
           {(() => {
             const keyStr = `${subjectId} ${activeSubject?.nameEn || ''} ${activeSubject?.nameBn || ''}`.toLowerCase();
@@ -289,7 +397,7 @@ export function SubjectsPage() {
               <div className="h-20 rounded-xl bg-[#FFFFFF] dark:bg-[#17211D] animate-pulse" />
               <div className="h-20 rounded-xl bg-[#FFFFFF] dark:bg-[#17211D] animate-pulse" />
             </div>
-          ) : chapters.length === 0 ? (
+          ) : visibleChapters.length === 0 ? (
             <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-3">
               <p className="font-display font-semibold">
                 {t('এই বিষয়ের অধ্যায়সমূহ শীঘ্রই যুক্ত হচ্ছে', 'Chapters for this subject are being updated')}
@@ -317,30 +425,100 @@ export function SubjectsPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {chapters.map((ch) => (
-                <Link
-                  key={ch.id}
-                  to={`/chapters/${ch.id}`}
-                  className="block rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="text-xs font-mono text-[#315B4D] dark:text-[#D8B878]">
-                        {t(`অধ্যায় ${ch.order}`, `Chapter ${ch.order}`)}
-                      </p>
-                      <h3 className="font-display text-base font-semibold">
-                        {lang === 'bn' ? ch.titleBn : ch.titleEn}
-                      </h3>
-                      {(ch.summaryBn || ch.summaryEn) && (
-                        <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
-                          {lang === 'bn' ? ch.summaryBn : ch.summaryEn}
-                        </p>
+              {visibleChapters.map((ch) => {
+                const chUnits = chapterTopics.filter((tp) => tp.chapterId === ch.id);
+                const unitsOpen = expandedUnitsChapterId === ch.id;
+                return (
+                  <div
+                    key={ch.id}
+                    className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 hover:border-[#203A32]/35 dark:hover:border-[#D8B878]/45 transition-colors space-y-3.5"
+                  >
+                    <Link
+                      to={`/chapters/${ch.id}`}
+                      className="flex items-center justify-between gap-4 group"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-mono text-[#315B4D] dark:text-[#D8B878]">
+                            {t(`অধ্যায় ${ch.order}`, `Chapter ${ch.order}`)}
+                          </span>
+                          {chUnits.length > 0 && (
+                            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#F7F5F0] dark:bg-[#101714] text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                              {t(`${chUnits.length}টি ইউনিট`, `${chUnits.length} Units`)}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-display text-base font-semibold group-hover:text-[#203A32] dark:group-hover:text-[#D8B878] transition-colors">
+                          {lang === 'bn' ? ch.titleBn : ch.titleEn}
+                        </h3>
+                        {(ch.summaryBn || ch.summaryEn) && (
+                          <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                            {lang === 'bn' ? ch.summaryBn : ch.summaryEn}
+                          </p>
+                        )}
+                      </div>
+                      <ArrowRight className="w-4 h-4 shrink-0 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+                    </Link>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#202824]/10 dark:border-white/10">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          to={`/practice?subject=${subjectId}&chapter=${ch.id}`}
+                          className="px-2.5 py-1 rounded-md bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-[11px] font-semibold"
+                        >
+                          {t('প্র্যাকটিস (MCQ)', 'Practice')}
+                        </Link>
+                        <Link
+                          to={`/custom-exam?subject=${subjectId}&chapter=${ch.id}&mode=chapter_test`}
+                          className="px-2.5 py-1 rounded-md border border-[#203A32]/25 dark:border-[#D8B878]/35 text-[11px] font-semibold text-[#203A32] dark:text-[#D8B878]"
+                        >
+                          {t('অধ্যায়ভিত্তিক MCQ টেস্ট', 'Chapter MCQ Test')}
+                        </Link>
+                        <Link
+                          to={`/cq?subject=${subjectId}&chapter=${ch.id}`}
+                          className="px-2.5 py-1 rounded-md border border-[#202824]/15 dark:border-white/15 text-[11px] font-semibold"
+                        >
+                          {t('CQ টেস্ট', 'CQ Test')}
+                        </Link>
+                        <Link
+                          to={`/board-questions?subject=${subjectId}&chapter=${ch.id}`}
+                          className="px-2.5 py-1 rounded-md border border-[#202824]/15 dark:border-white/15 text-[11px] font-semibold"
+                        >
+                          {t('বোর্ড প্রশ্ন', 'Board Qs')}
+                        </Link>
+                      </div>
+
+                      {chUnits.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedUnitsChapterId(unitsOpen ? null : ch.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#315B4D] dark:text-[#D8B878] hover:underline"
+                        >
+                          <Layers className="w-3 h-3" aria-hidden="true" />
+                          <span>{unitsOpen ? t('ইউনিট লুকান', 'Hide Units') : t('ইউনিট ও টপিক দেখুন', 'View Units & Topics')}</span>
+                          {unitsOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                        </button>
                       )}
                     </div>
-                    <ArrowRight className="w-4 h-4 shrink-0 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+
+                    {unitsOpen && chUnits.length > 0 && (
+                      <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {chUnits.map((unit) => (
+                          <div
+                            key={unit.id}
+                            className="p-2.5 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#202824]/10 dark:border-white/10 text-xs"
+                          >
+                            <p className="font-mono text-[10px] font-semibold text-[#315B4D] dark:text-[#D8B878]">
+                              {unit.unitLabel || `Unit ${unit.order}`}
+                            </p>
+                            <p className="font-medium mt-0.5">{lang === 'bn' ? unit.titleBn : unit.titleEn}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </Link>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -356,6 +534,22 @@ export function SubjectsPage() {
       profile ? false : showAllYears
     )
   );
+
+  const isClass10Active = effectiveClass === 'class-10';
+  const groupTabOptions = isClass10Active
+    ? ([
+        { id: 'all', label: t('সকল বিভাগ প্রিভিউ', 'All Groups') },
+        { id: 'science', label: t('বিজ্ঞান (Science)', 'Science') },
+        { id: 'humanities', label: t('মানবিক (Humanities)', 'Humanities') },
+        { id: 'business-studies', label: t('ব্যবসায় শিক্ষা (Commerce)', 'Business Studies') },
+      ] as const)
+    : ([
+        { id: 'all', label: t('সব বিভাগ', 'All') },
+        { id: 'general', label: t('সাধারণ (৬–৮)', 'General (6–8)') },
+        { id: 'science', label: t('বিজ্ঞান', 'Science') },
+        { id: 'humanities', label: t('মানবিক', 'Humanities') },
+        { id: 'business-studies', label: t('ব্যবসায়', 'Business') },
+      ] as const);
 
   return (
     <StudentLayout
@@ -380,12 +574,23 @@ export function SubjectsPage() {
                 ({t(`${filtered.length}টি বিষয়`, `${filtered.length} subjects`)})
               </span>
             </div>
-            <Link
-              to="/profile"
-              className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
-            >
-              {t('প্রোফাইল থেকে শ্রেণি পরিবর্তন', 'Update in Profile')}
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              {isClass10Active && (
+                <Link
+                  to="/english-ssc"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D8B878] text-[#101714] text-xs font-bold"
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('SSC English Studio', 'SSC English Studio')}</span>
+                </Link>
+              )}
+              <Link
+                to="/profile"
+                className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+              >
+                {t('প্রোফাইল থেকে শ্রেণি/বিভাগ পরিবর্তন', 'Update Class/Group in Profile')}
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
@@ -413,15 +618,7 @@ export function SubjectsPage() {
             </select>
 
             <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
-              {(
-                [
-                  { id: 'all', label: t('সব বিভাগ', 'All') },
-                  { id: 'general', label: t('সাধারণ (৬–৮)', 'General (6–8)') },
-                  { id: 'science', label: t('বিজ্ঞান', 'Science') },
-                  { id: 'humanities', label: t('মানবিক', 'Humanities') },
-                  { id: 'business-studies', label: t('ব্যবসায়', 'Business') },
-                ] as const
-              ).map((g) => (
+              {groupTabOptions.map((g) => (
                 <button
                   key={g.id}
                   type="button"
@@ -435,6 +632,36 @@ export function SubjectsPage() {
                   {g.label}
                 </button>
               ))}
+            </div>
+          </div>
+        )}
+
+        {isClass10Active && (
+          <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-gradient-to-r from-[#203A32]/5 via-transparent to-[#D8B878]/10 dark:from-[#D8B878]/10 dark:to-[#203A32]/20 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#315B4D] dark:text-[#D8B878]">
+                {t('Class 10 SSC আপগ্রেড — NCTB পূর্ণাঙ্গ সিলেবাস', 'Class 10 SSC Upgrade — Full NCTB Curriculum')}
+              </p>
+              <p className="text-xs text-[#202824]/80 dark:text-[#F2EFE9]/80">
+                {t(
+                  'সব আবশ্যিক + আপনার বিভাগের বিষয়সমূহ · প্রতি অধ্যায়ে ১০৫+ MCQ ও ১২+ CQ, SSC English (Paper 1 & 2) ও ১০ বছরের বোর্ড আর্কাইভ।',
+                  'Strict group isolation (Science / Humanities / Business Studies) · 105+ MCQs & 12+ CQs per chapter, SSC English Studio & 10-year Board Archive.'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/english-ssc"
+                className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+              >
+                {t('SSC English Studio', 'SSC English Studio')}
+              </Link>
+              <Link
+                to="/board-questions"
+                className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+              >
+                {t('বোর্ড প্রশ্ন (১০ বছর)', '10-Yr Board Archive')}
+              </Link>
             </div>
           </div>
         )}
@@ -478,33 +705,56 @@ export function SubjectsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filtered.map((subj) => (
-              <Link
-                key={subj.id}
-                to={`/subjects/${subj.id}`}
-                className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 transition-colors flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <p className="text-xs text-[#315B4D] dark:text-[#D8B878]">
-                    {t(`কোড ${subj.code}`, `Code ${subj.code}`)} ·{' '}
-                    {subj.isCompulsory
-                      ? t('আবশ্যিক', 'Compulsory')
-                      : subj.isOptional
-                      ? t('ঐচ্ছিক', 'Optional')
-                      : t('বিভাগীয়', 'Group')}
-                  </p>
-                  <h3 className="font-display text-base font-semibold">
-                    {lang === 'bn' ? subj.nameBn : subj.nameEn}
-                  </h3>
+            {filtered.map((subj) => {
+              const subjBooks = books.filter((b) => b.subjectId === subj.id);
+              const isEnglishSsc = subj.id === 'c10-english';
+              return (
+                <div
+                  key={subj.id}
+                  className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 transition-colors flex flex-col justify-between gap-4"
+                >
+                  <Link to={`/subjects/${subj.id}`} className="space-y-2 block">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-[#315B4D] dark:text-[#D8B878]">
+                        {t(`কোড ${subj.code}`, `Code ${subj.code}`)} ·{' '}
+                        {subj.isCompulsory
+                          ? t('আবশ্যিক', 'Compulsory')
+                          : subj.isOptional
+                          ? t('ঐচ্ছিক', 'Optional')
+                          : t('বিভাগীয়', 'Group')}
+                      </p>
+                      {subjBooks.length > 0 && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#F7F5F0] dark:bg-[#101714] text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                          {t(`${subjBooks.length} বই`, `${subjBooks.length} book${subjBooks.length > 1 ? 's' : ''}`)}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-display text-base font-semibold">
+                      {lang === 'bn' ? subj.nameBn : subj.nameEn}
+                    </h3>
+                  </Link>
+                  <div className="flex items-center justify-between pt-3 border-t border-[#202824]/10 dark:border-white/10 text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65 gap-2">
+                    <span>{t(`${subj.chapterCount} অধ্যায়`, `${subj.chapterCount} chapters`)}</span>
+                    <div className="flex items-center gap-2">
+                      {isEnglishSsc && (
+                        <Link
+                          to="/english-ssc"
+                          className="font-bold text-[#315B4D] dark:text-[#D8B878] hover:underline"
+                        >
+                          {t('SSC English', 'SSC English')}
+                        </Link>
+                      )}
+                      <Link
+                        to={`/subjects/${subj.id}`}
+                        className="font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                      >
+                        {t('অধ্যায় দেখুন', 'Open')}
+                      </Link>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between pt-3 border-t border-[#202824]/10 dark:border-white/10 text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">
-                  <span>{t(`${subj.chapterCount} অধ্যায়`, `${subj.chapterCount} chapters`)}</span>
-                  <span className="font-semibold text-[#203A32] dark:text-[#D8B878]">
-                    {t('অধ্যায় দেখুন', 'Open')}
-                  </span>
-                </div>
-              </Link>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -862,18 +1112,22 @@ export function ChaptersPage() {
 export function BoardQuestionsPage() {
   const { t, lang } = useLanguage();
   const { firebaseUser, profile } = useAuth();
+  const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [questions, setQuestions] = useState<BoardQuestion[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectChapters, setSubjectChapters] = useState<Chapter[]>([]);
-  const [boardFilter, setBoardFilter] = useState<string>('all');
-  const [yearFilter, setYearFilter] = useState<string>('all');
+  const [chapterUnits, setChapterUnits] = useState<Topic[]>([]);
+  const [boardFilter, setBoardFilter] = useState<string>(searchParams.get('board') || 'all');
+  const [yearFilter, setYearFilter] = useState<string>(searchParams.get('year') || 'all');
   const [classFilter, setClassFilter] = useState<string>('all');
   const [groupFilter, setGroupFilter] = useState<string>('all');
   const [paperFilter, setPaperFilter] = useState<'all' | '1st Paper' | '2nd Paper'>('all');
-  const [subjectFilter, setSubjectFilter] = useState<string>('all');
-  const [chapterFilter, setChapterFilter] = useState<string>('all');
+  const [subjectFilter, setSubjectFilter] = useState<string>(searchParams.get('subject') || 'all');
+  const [chapterFilter, setChapterFilter] = useState<string>(searchParams.get('chapter') || 'all');
+  const [unitFilter, setUnitFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'mcq' | 'cq'>('all');
+  const [verifiedOnly, setVerifiedOnly] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState<number>(40);
   const [bookmarkedBoardIds, setBookmarkedBoardIds] = useState<string[]>(() =>
@@ -944,15 +1198,21 @@ export function BoardQuestionsPage() {
   const activeGroupFilter = profile ? lockedGroupId : groupFilter;
 
   useEffect(() => {
-    setChapterFilter('all');
     if (subjectFilter === 'all') {
       setSubjectChapters([]);
+      setChapterFilter('all');
+      setUnitFilter('all');
       return;
     }
     let active = true;
     fetchChapters(subjectFilter, false)
       .then((chList) => {
-        if (active) setSubjectChapters(chList);
+        if (active) {
+          setSubjectChapters(chList);
+          if (chapterFilter !== 'all' && !chList.some((c) => c.id === chapterFilter)) {
+            setChapterFilter('all');
+          }
+        }
       })
       .catch(() => {
         if (active) setSubjectChapters([]);
@@ -960,7 +1220,26 @@ export function BoardQuestionsPage() {
     return () => {
       active = false;
     };
-  }, [subjectFilter]);
+  }, [subjectFilter, chapterFilter]);
+
+  useEffect(() => {
+    setUnitFilter('all');
+    if (chapterFilter === 'all') {
+      setChapterUnits([]);
+      return;
+    }
+    let active = true;
+    fetchTopics(chapterFilter, false)
+      .then((tps) => {
+        if (active) setChapterUnits(tps);
+      })
+      .catch(() => {
+        if (active) setChapterUnits([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [chapterFilter]);
 
   const visibleSubjects = useMemo(
     () =>
@@ -989,10 +1268,10 @@ export function BoardQuestionsPage() {
   );
 
   useEffect(() => {
-    if (subjectFilter !== 'all' && !visibleSubjectIdSet.has(subjectFilter)) {
+    if (subjectFilter !== 'all' && visibleSubjects.length > 0 && !visibleSubjectIdSet.has(subjectFilter)) {
       setSubjectFilter('all');
     }
-  }, [subjectFilter, visibleSubjectIdSet]);
+  }, [subjectFilter, visibleSubjectIdSet, visibleSubjects.length]);
 
   const years = useMemo(() => {
     const dynamic = Array.from(new Set(questions.map((q) => String(q.year))));
@@ -1000,6 +1279,7 @@ export function BoardQuestionsPage() {
   }, [questions]);
 
   const filtered = questions.filter((q) => {
+    if (verifiedOnly && q.verificationStatus !== 'verified') return false;
     if (boardFilter !== 'all' && q.board !== boardFilter) return false;
     if (yearFilter !== 'all' && String(q.year) !== yearFilter) return false;
     if (activeGroupFilter !== 'all') {
@@ -1014,6 +1294,12 @@ export function BoardQuestionsPage() {
     }
     if (subjectFilter !== 'all' && q.subjectId !== subjectFilter) return false;
     if (chapterFilter !== 'all' && q.chapterId !== chapterFilter) return false;
+    if (unitFilter !== 'all') {
+      const selectedUnit = chapterUnits.find((u) => u.id === unitFilter);
+      const matchesTopicId = q.topicId === unitFilter;
+      const matchesUnitLabel = Boolean(selectedUnit?.unitLabel && q.unitLabel === selectedUnit.unitLabel);
+      if (!matchesTopicId && !matchesUnitLabel) return false;
+    }
     if (typeFilter !== 'all' && q.questionType !== typeFilter) return false;
     const kw = searchQuery.trim().toLowerCase();
     if (kw) {
@@ -1033,17 +1319,20 @@ export function BoardQuestionsPage() {
     paperFilter,
     subjectFilter,
     chapterFilter,
+    unitFilter,
     typeFilter,
+    verifiedOnly,
     searchQuery,
   ]);
 
   const practiceLinkParams = useMemo(() => {
     const p = new URLSearchParams();
     if (subjectFilter !== 'all') p.set('subject', subjectFilter);
+    if (chapterFilter !== 'all') p.set('chapter', chapterFilter);
     if (boardFilter !== 'all') p.set('board', boardFilter);
     if (yearFilter !== 'all') p.set('year', yearFilter);
     return p.toString();
-  }, [subjectFilter, boardFilter, yearFilter]);
+  }, [subjectFilter, chapterFilter, boardFilter, yearFilter]);
 
   const handleToggleBoardBookmark = (qId: string) => {
     const extras = getExtrasState(firebaseUser?.uid);
@@ -1259,6 +1548,22 @@ export function BoardQuestionsPage() {
                 </option>
               ))}
             </select>
+
+            {chapterUnits.length > 0 && (
+              <select
+                aria-label={t('ইউনিট / টপিক', 'Unit / Topic')}
+                value={unitFilter}
+                onChange={(e) => setUnitFilter(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm min-w-[200px]"
+              >
+                <option value="all">{t('সকল ইউনিট', 'All Units')}</option>
+                {chapterUnits.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.unitLabel || `Unit ${u.order}`}: {lang === 'bn' ? u.titleBn : u.titleEn}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         )}
 
@@ -1292,27 +1597,42 @@ export function BoardQuestionsPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
-            {(
-              [
-                { id: 'all', label: t('MCQ + CQ সব', 'All (MCQ + CQ)') },
-                { id: 'mcq', label: t('MCQ (বহুনির্বাচনি)', 'MCQ Only') },
-                { id: 'cq', label: t('CQ (সৃজনশীল)', 'CQ Only') },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setTypeFilter(tab.id)}
-                className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  typeFilter === tab.id
-                    ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
-                    : 'text-[#202824]/70 dark:text-[#F2EFE9]/70'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
+              {(
+                [
+                  { id: 'all', label: t('MCQ + CQ সব', 'All (MCQ + CQ)') },
+                  { id: 'mcq', label: t('MCQ (বহুনির্বাচনি)', 'MCQ Only') },
+                  { id: 'cq', label: t('CQ (সৃজনশীল)', 'CQ Only') },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTypeFilter(tab.id)}
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    typeFilter === tab.id
+                      ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
+                      : 'text-[#202824]/70 dark:text-[#F2EFE9]/70'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setVerifiedOnly((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                verifiedOnly
+                  ? 'border-emerald-700 bg-emerald-700/10 text-emerald-800 dark:text-emerald-300'
+                  : 'border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-[#202824]/70 dark:text-[#F2EFE9]/70'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('শুধু যাচাইকৃত বোর্ড প্রশ্ন', 'Verified Board Questions Only')}</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-3 flex-1 min-w-[220px] max-w-md justify-end">
@@ -1395,25 +1715,53 @@ export function BoardQuestionsPage() {
         ) : (
           <div className="space-y-4">
             <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/25 bg-[#FFFFFF] dark:bg-[#17211D] p-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs sm:text-sm text-[#202824]/80 dark:text-[#F2EFE9]/80">
-                {t(
-                  `এই ফিল্টারে ${filtered.length}টি বোর্ড প্রশ্ন জমা আছে। সরাসরি এই ফিল্টারের MCQ নিয়ে অনুশীলন বা টাইমড পরীক্ষা দিতে পারেন।`,
-                  `${filtered.length} board questions loaded in this filter. Launch timed MCQ practice or custom mock exam directly.`
-                )}
-              </p>
+              <div className="space-y-1">
+                <p className="text-xs sm:text-sm text-[#202824]/85 dark:text-[#F2EFE9]/85 font-medium">
+                  {t(
+                    `এই ফিল্টারে ${filtered.length}টি যাচাইকৃত বোর্ড প্রশ্ন পাওয়া গেছে। নির্দিষ্ট সাল, বোর্ড, অধ্যায় বা ১০ বছরের সম্মিলিত প্র্যাকটিস শুরু করুন।`,
+                    `${filtered.length} board questions matched. Practice by Single Year, Single Board, Chapter, or 10-Year Combined.`
+                  )}
+                </p>
+                <p className="text-[11px] text-[#202824]/60 dark:text-[#F2EFE9]/60">
+                  {t(
+                    'শুধু প্রকৃত যাচাইকৃত বোর্ড প্রশ্নই বোর্ড আর্কাইভে প্রদর্শিত হয়; অনুশীলন প্রশ্নকে বোর্ড প্রশ্ন হিসেবে দেখানো হয় না।',
+                    'Only verified past board items are listed as Board Questions; NCTB practice questions are strictly labeled as Practice.'
+                  )}
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Link
-                  to={practiceLinkParams ? `/practice?${practiceLinkParams}` : '/practice'}
+                  to={practiceLinkParams ? `/practice?source=board&${practiceLinkParams}` : '/practice?source=board'}
                   className="px-3.5 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
                 >
-                  {t('MCQ প্র্যাকটিস শুরু করুন', 'Practice These MCQs')}
+                  {yearFilter !== 'all'
+                    ? t(`${yearFilter} সালের বোর্ড প্র্যাকটিস`, `Practice ${yearFilter} Board`)
+                    : boardFilter !== 'all'
+                    ? t(`${boardFilter} বোর্ড প্র্যাকটিস`, `Practice ${boardFilter}`)
+                    : t('১০ বছরের সম্মিলিত প্র্যাকটিস', '10-Year Combined Practice')}
                 </Link>
                 <Link
-                  to={practiceLinkParams ? `/custom-exam?${practiceLinkParams}` : '/custom-exam'}
+                  to={
+                    practiceLinkParams
+                      ? `/custom-exam?mode=board_10yr&${practiceLinkParams}`
+                      : '/custom-exam?mode=board_10yr'
+                  }
                   className="px-3.5 py-2 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 text-xs font-semibold text-[#203A32] dark:text-[#D8B878]"
                 >
-                  {t('কাস্টম টাইমড পরীক্ষা দিন', 'Take Custom Mock Exam')}
+                  {t('বোর্ড টাইমড মক টেস্ট', 'Timed Board Mock Test')}
                 </Link>
+                {(boardFilter !== 'all' || yearFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBoardFilter('all');
+                      setYearFilter('all');
+                    }}
+                    className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+                  >
+                    {t('সব বোর্ড ও ১০ বছর দেখুন', 'All Boards & 10 Years')}
+                  </button>
+                )}
               </div>
             </div>
 

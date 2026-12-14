@@ -7,6 +7,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/PwaControls';
+import { ThemeWallpaper } from './components/ThemeWallpaper';
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -21,6 +22,7 @@ import {
 } from './pages/student/CurriculumPages';
 import { McqPracticePage } from './pages/student/McqPracticePage';
 import { CqPracticePage } from './pages/student/CqPracticePage';
+import { SscEnglishPage } from './pages/student/SscEnglishPage';
 import { ExamsPage, ResultsPage } from './pages/student/ExamSystemPages';
 import {
   BookmarksPage,
@@ -53,8 +55,8 @@ function RequireStudentAuth({ children }: { children: React.ReactElement }) {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F5F0] dark:bg-[#101714] text-[#202824] dark:text-[#F2EFE9]">
-        <div className="w-8 h-8 rounded-full border-2 border-[#203A32] dark:border-[#D8B878] border-t-transparent animate-spin" />
+      <div className="relative z-10 min-h-screen flex items-center justify-center bg-transparent text-[#1B2420] dark:text-[#F2EFE9]">
+        <div className="w-8 h-8 rounded-full border-2 border-[#1B3B31] dark:border-[#D8B878] border-t-transparent animate-spin" />
       </div>
     );
   }
@@ -66,8 +68,8 @@ function RequireStudentAuth({ children }: { children: React.ReactElement }) {
 
   if (profile?.status === 'disabled') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F5F0] dark:bg-[#101714] px-4 text-[#202824] dark:text-[#F2EFE9]">
-        <div className="max-w-md rounded-xl border border-red-600/25 bg-[#FFFFFF] dark:bg-[#17211D] p-6 text-center space-y-3">
+      <div className="relative z-10 min-h-screen flex items-center justify-center bg-transparent px-4 text-[#1B2420] dark:text-[#F2EFE9]">
+        <div className="max-w-md rounded-2xl border border-red-600/25 bg-[#FFFFFF]/95 dark:bg-[#131F1B]/95 backdrop-blur-xs p-6 text-center space-y-3 shadow-lg">
           <h1 className="font-display text-lg font-bold">অ্যাকাউন্ট সাময়িকভাবে নিষ্ক্রিয় / Account Disabled</h1>
           <p className="text-sm text-[#202824]/75 dark:text-[#F2EFE9]/75">
             আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক সাময়িকভাবে নিষ্ক্রিয় করা হয়েছে। সহায়তার জন্য সাপোর্টে যোগাযোগ করুন।
@@ -90,6 +92,7 @@ export default function App() {
         <LanguageProvider>
           <AuthProvider>
             <BrowserRouter>
+              <ThemeWallpaper />
               <OfflineIndicator />
               {isAdminSubdomain ? (
                 <Routes>
@@ -121,6 +124,7 @@ export default function App() {
                   <Route path="/practice" element={<RequireStudentAuth><McqPracticePage /></RequireStudentAuth>} />
                   <Route path="/practice/:id" element={<RequireStudentAuth><McqPracticePage /></RequireStudentAuth>} />
                   <Route path="/cq" element={<RequireStudentAuth><CqPracticePage /></RequireStudentAuth>} />
+                  <Route path="/english-ssc" element={<RequireStudentAuth><SscEnglishPage /></RequireStudentAuth>} />
                   <Route path="/exams" element={<RequireStudentAuth><ExamsPage /></RequireStudentAuth>} />
                   <Route path="/exams/:id" element={<RequireStudentAuth><ExamsPage /></RequireStudentAuth>} />
                   <Route path="/results" element={<RequireStudentAuth><ResultsPage /></RequireStudentAuth>} />

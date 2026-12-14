@@ -135,7 +135,10 @@ for (const entry of ALL_RAW_ENTRIES) {
   const safeSlug = entry.subjectId.replace(/[^a-zA-Z0-9_-]/g, '-');
   const mcqId = `mcq-10yr-${safeSlug}-${String(nextSeq).padStart(2, '0')}`;
   const bqId = `bq-10yr-${safeSlug}-${String(nextSeq).padStart(2, '0')}`;
-  const source = buildSourceLabel(entry);
+  const isClass10Synthetic = entry.classId === 'class-10';
+  const source = isClass10Synthetic
+    ? 'RH Learn SSC Practice Bank (NCTB Aligned)'
+    : buildSourceLabel(entry);
 
   TEN_YEAR_BOARD_MCQS.push({
     id: mcqId,
@@ -153,9 +156,14 @@ for (const entry of ALL_RAW_ENTRIES) {
     classId: entry.classId,
     difficulty: entry.difficulty,
     source,
-    verificationStatus: 'verified',
+    sourceCategory: isClass10Synthetic ? 'practice' : 'board',
+    verificationStatus: isClass10Synthetic ? 'pending' : 'verified',
     isPublished: true,
   });
+
+  if (isClass10Synthetic) {
+    continue;
+  }
 
   const formattedContent = [
     entry.q,

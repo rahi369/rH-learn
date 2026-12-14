@@ -190,11 +190,30 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBook(data) {
+      return data.keys().hasAll(['id', 'classId', 'subjectId', 'groupIds', 'code', 'titleBn', 'titleEn', 'order', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'classId', 'subjectId', 'groupIds', 'paper', 'code', 'titleBn', 'titleEn', 'publisher', 'order', 'isPublished', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.classId)
+        && isValidId(data.subjectId)
+        && data.groupIds is list && data.groupIds.size() >= 1 && data.groupIds.size() <= 5 && data.groupIds.hasOnly(['general', 'science', 'humanities', 'business-studies'])
+        && (!('paper' in data) || data.paper in ['1st Paper', '2nd Paper', 'Single'])
+        && isValidString(data.code, 1, 32)
+        && isValidString(data.titleBn, 1, 180)
+        && isValidString(data.titleEn, 1, 180)
+        && (!('publisher' in data) || isValidString(data.publisher, 0, 120))
+        && data.order is number && data.order >= 1 && data.order <= 100
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidChapter(data) {
       return data.keys().hasAll(['id', 'subjectId', 'order', 'titleBn', 'titleEn', 'isPublished', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'subjectId', 'order', 'titleBn', 'titleEn', 'summaryBn', 'summaryEn', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'subjectId', 'bookId', 'order', 'titleBn', 'titleEn', 'summaryBn', 'summaryEn', 'isPublished', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isValidId(data.subjectId)
+        && (!('bookId' in data) || isValidString(data.bookId, 0, 64))
         && data.order is number && data.order >= 1 && data.order <= 100
         && isValidString(data.titleBn, 1, 180)
         && isValidString(data.titleEn, 1, 180)
@@ -207,10 +226,12 @@ service cloud.firestore {
 
     function isValidTopic(data) {
       return data.keys().hasAll(['id', 'subjectId', 'chapterId', 'order', 'titleBn', 'titleEn', 'isPublished', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'subjectId', 'chapterId', 'order', 'titleBn', 'titleEn', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'subjectId', 'chapterId', 'bookId', 'unitLabel', 'order', 'titleBn', 'titleEn', 'isPublished', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isValidId(data.subjectId)
         && isValidId(data.chapterId)
+        && (!('bookId' in data) || isValidString(data.bookId, 0, 64))
+        && (!('unitLabel' in data) || isValidString(data.unitLabel, 0, 64))
         && data.order is number && data.order >= 1 && data.order <= 200
         && isValidString(data.titleBn, 1, 180)
         && isValidString(data.titleEn, 1, 180)
@@ -221,7 +242,11 @@ service cloud.firestore {
 
     function isValidMcqQuestion(data) {
       return data.keys().hasAll(['questionText', 'options', 'correctIndex', 'explanation', 'subjectId', 'chapterId', 'difficulty', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['questionText', 'options', 'correctIndex', 'explanation', 'subjectId', 'chapterId', 'topicId', 'classId', 'difficulty', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'questionText', 'options', 'correctIndex', 'explanation', 'wrongOptionReasons', 'formulaHint',
+          'questionTypeTag', 'sourceCategory', 'subjectId', 'chapterId', 'bookId', 'topicId', 'classId',
+          'difficulty', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'
+        ])
         && isValidString(data.questionText, 3, 1500)
         && data.options is list && data.options.size() == 4
         && isValidString(data.options[0], 1, 400)
@@ -230,8 +255,13 @@ service cloud.firestore {
         && isValidString(data.options[3], 1, 400)
         && data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 3
         && isValidString(data.explanation, 0, 2000)
+        && (!('wrongOptionReasons' in data) || (data.wrongOptionReasons is list && data.wrongOptionReasons.size() == 4 && isValidString(data.wrongOptionReasons[0], 0, 500) && isValidString(data.wrongOptionReasons[1], 0, 500) && isValidString(data.wrongOptionReasons[2], 0, 500) && isValidString(data.wrongOptionReasons[3], 0, 500)))
+        && (!('formulaHint' in data) || isValidString(data.formulaHint, 0, 1000))
+        && (!('questionTypeTag' in data) || data.questionTypeTag in ['conceptual', 'application', 'analytical', 'board_standard', 'exam_oriented'])
+        && (!('sourceCategory' in data) || data.sourceCategory in ['board', 'textbook', 'practice', 'college'])
         && isValidId(data.subjectId)
         && isValidId(data.chapterId)
+        && (!('bookId' in data) || isValidString(data.bookId, 0, 64))
         && (!('topicId' in data) || isValidString(data.topicId, 0, 64))
         && (!('classId' in data) || isValidString(data.classId, 0, 64))
         && data.difficulty in ['easy', 'medium', 'hard']
@@ -251,7 +281,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'stem', 'partKa', 'partKha', 'partGa', 'partGha',
           'modelAnswerKa', 'modelAnswerKha', 'modelAnswerGa', 'modelAnswerGha',
-          'markingGuideline', 'subjectId', 'chapterId', 'classId', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'
+          'markingGuideline', 'marksBreakdown', 'writingGuidelines', 'rubricCriteria',
+          'subjectId', 'chapterId', 'bookId', 'classId', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'
         ])
         && isValidString(data.stem, 5, 3000)
         && isValidString(data.partKa, 2, 600)
@@ -263,8 +294,12 @@ service cloud.firestore {
         && isValidString(data.modelAnswerGa, 0, 3000)
         && isValidString(data.modelAnswerGha, 0, 3500)
         && isValidString(data.markingGuideline, 0, 2000)
+        && (!('marksBreakdown' in data) || (data.marksBreakdown is list && data.marksBreakdown.size() == 4 && data.marksBreakdown[0] is number && data.marksBreakdown[0] >= 0 && data.marksBreakdown[0] <= 10 && data.marksBreakdown[1] is number && data.marksBreakdown[1] >= 0 && data.marksBreakdown[1] <= 10 && data.marksBreakdown[2] is number && data.marksBreakdown[2] >= 0 && data.marksBreakdown[2] <= 10 && data.marksBreakdown[3] is number && data.marksBreakdown[3] >= 0 && data.marksBreakdown[3] <= 10))
+        && (!('writingGuidelines' in data) || isValidString(data.writingGuidelines, 0, 2000))
+        && (!('rubricCriteria' in data) || isBoundedStringList(data.rubricCriteria, 12))
         && isValidId(data.subjectId)
         && isValidId(data.chapterId)
+        && (!('bookId' in data) || isValidString(data.bookId, 0, 64))
         && (!('classId' in data) || isValidString(data.classId, 0, 64))
         && isValidString(data.source, 1, 180)
         && data.verificationStatus in ['verified', 'pending', 'draft']
@@ -289,16 +324,18 @@ service cloud.firestore {
 
     function isValidBoardQuestion(data) {
       return data.keys().hasAll(['board', 'year', 'groupId', 'subjectId', 'questionType', 'content', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['board', 'year', 'classId', 'groupId', 'subjectId', 'chapterId', 'questionType', 'content', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['board', 'year', 'classId', 'groupId', 'subjectId', 'chapterId', 'unitLabel', 'questionType', 'content', 'source', 'sourceCategory', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
         && isValidBoard(data.board)
         && data.year is int && data.year >= 2000 && data.year <= 2035
         && (!('classId' in data) || isValidString(data.classId, 0, 64))
         && isValidGroupId(data.groupId)
         && isValidId(data.subjectId)
         && (!('chapterId' in data) || isValidString(data.chapterId, 0, 64))
+        && (!('unitLabel' in data) || isValidString(data.unitLabel, 0, 120))
         && data.questionType in ['mcq', 'cq']
         && isValidString(data.content, 5, 4000)
         && isValidString(data.source, 1, 180)
+        && (!('sourceCategory' in data) || data.sourceCategory in ['board', 'textbook', 'practice', 'college'])
         && data.verificationStatus in ['verified', 'pending', 'draft']
         && data.isPublished is bool
         && data.createdAt is timestamp
@@ -321,7 +358,7 @@ service cloud.firestore {
         && isValidId(data.subjectId)
         && (!('classId' in data) || isValidString(data.classId, 0, 64))
         && isValidGroupId(data.groupId)
-        && (!('examCategory' in data) || data.examCategory in ['daily', 'weekly', 'monthly', 'subject', 'chapter', 'full_syllabus', 'board_prep'])
+        && (!('examCategory' in data) || data.examCategory in ['daily', 'weekly', 'monthly', 'subject', 'chapter', 'full_syllabus', 'board_prep', 'unit_test', 'half_yearly', 'pre_test', 'test_exam', 'ssc_model', 'revision'])
         && isBoundedStringList(data.questionIds, 200)
         && data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 300
         && data.totalMarks is number && data.totalMarks >= 1 && data.totalMarks <= 500
@@ -906,6 +943,53 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidEnglishSectionType(sec) {
+      return sec in [
+        'reading_comprehension', 'seen_passage', 'unseen_passage', 'mcq',
+        'short_questions', 'information_transfer', 'summary', 'matching',
+        'rearranging', 'completing_sentences', 'right_form_of_verbs',
+        'changing_sentences', 'narration', 'voice', 'preposition', 'articles',
+        'paragraph', 'email_application', 'composition'
+      ];
+    }
+
+    function isValidEnglishBlueprint(data) {
+      return data.keys().hasAll(['id', 'classId', 'titleBn', 'titleEn', 'paper1TotalMarks', 'paper2TotalMarks', 'sections', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'classId', 'titleBn', 'titleEn', 'paper1TotalMarks', 'paper2TotalMarks', 'sections', 'updatedBy', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidClassId(data.classId)
+        && isValidString(data.titleBn, 2, 180)
+        && isValidString(data.titleEn, 2, 180)
+        && data.paper1TotalMarks is number && data.paper1TotalMarks >= 10 && data.paper1TotalMarks <= 200
+        && data.paper2TotalMarks is number && data.paper2TotalMarks >= 10 && data.paper2TotalMarks <= 200
+        && data.sections is list && data.sections.size() >= 1 && data.sections.size() <= 30
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEnglishTask(data) {
+      return data.keys().hasAll(['id', 'classId', 'paper', 'sectionType', 'title', 'prompt', 'marks', 'difficulty', 'modelAnswer', 'explanation', 'source', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'classId', 'paper', 'sectionType', 'title', 'passageText', 'prompt', 'marks', 'difficulty', 'subQuestions', 'modelAnswer', 'explanation', 'grammarRule', 'writingTips', 'source', 'isPublished', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidClassId(data.classId)
+        && data.paper in ['1st Paper', '2nd Paper']
+        && isValidEnglishSectionType(data.sectionType)
+        && isValidString(data.title, 2, 220)
+        && (!('passageText' in data) || isValidString(data.passageText, 0, 8000))
+        && isValidString(data.prompt, 3, 4000)
+        && data.marks is number && data.marks >= 1 && data.marks <= 100
+        && data.difficulty in ['easy', 'medium', 'hard']
+        && (!('subQuestions' in data) || (data.subQuestions is list && data.subQuestions.size() <= 30))
+        && isValidString(data.modelAnswer, 0, 8000)
+        && isValidString(data.explanation, 0, 4000)
+        && (!('grammarRule' in data) || isValidString(data.grammarRule, 0, 2000))
+        && (!('writingTips' in data) || isValidString(data.writingTips, 0, 2000))
+        && isValidString(data.source, 1, 180)
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Rules
     // -------------------------------------------------------------------------
@@ -983,6 +1067,20 @@ service cloud.firestore {
       allow delete: if isValidId(subjectId) && isContentManager();
     }
 
+    match /books/{bookId} {
+      allow get: if isValidId(bookId) && (isAdmin() || resource == null || existing().isPublished == true);
+      allow list: if isAdmin() || existing().isPublished == true;
+      allow create: if isValidId(bookId) && isContentManager() && isValidBook(incoming())
+        && incoming().id == bookId && exists(/databases/$(database)/documents/subjects/$(incoming().subjectId))
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookId) && isContentManager() && isValidBook(incoming())
+        && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'classId', 'subjectId', 'groupIds', 'paper', 'code', 'titleBn', 'titleEn', 'publisher', 'order', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(bookId) && isContentManager();
+    }
+
     match /chapters/{chapterId} {
       allow get: if isValidId(chapterId) && (isAdmin() || resource == null || existing().isPublished == true);
       allow list: if isAdmin() || existing().isPublished == true;
@@ -991,7 +1089,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isValidId(chapterId) && isContentManager() && isValidChapter(incoming())
         && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'order', 'titleBn', 'titleEn', 'summaryBn', 'summaryEn', 'isPublished', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'bookId', 'order', 'titleBn', 'titleEn', 'summaryBn', 'summaryEn', 'isPublished', 'updatedAt']);
       allow delete: if isValidId(chapterId) && isContentManager();
     }
 
@@ -1003,7 +1101,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isValidId(topicId) && isContentManager() && isValidTopic(incoming())
         && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'chapterId', 'order', 'titleBn', 'titleEn', 'isPublished', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'chapterId', 'bookId', 'unitLabel', 'order', 'titleBn', 'titleEn', 'isPublished', 'updatedAt']);
       allow delete: if isValidId(topicId) && isContentManager();
     }
 
@@ -1017,8 +1115,9 @@ service cloud.firestore {
       allow update: if isValidId(questionId) && isQuestionManager() && isValidMcqQuestion(incoming())
         && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'questionText', 'options', 'correctIndex', 'explanation', 'subjectId', 'chapterId',
-          'topicId', 'classId', 'difficulty', 'source', 'verificationStatus', 'isPublished', 'updatedAt'
+          'questionText', 'options', 'correctIndex', 'explanation', 'wrongOptionReasons', 'formulaHint',
+          'questionTypeTag', 'sourceCategory', 'subjectId', 'chapterId', 'bookId', 'topicId', 'classId',
+          'difficulty', 'source', 'verificationStatus', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(questionId) && isQuestionManager();
     }
@@ -1034,7 +1133,8 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'stem', 'partKa', 'partKha', 'partGa', 'partGha',
           'modelAnswerKa', 'modelAnswerKha', 'modelAnswerGa', 'modelAnswerGha',
-          'markingGuideline', 'subjectId', 'chapterId', 'classId', 'source', 'verificationStatus', 'isPublished', 'updatedAt'
+          'markingGuideline', 'marksBreakdown', 'writingGuidelines', 'rubricCriteria',
+          'subjectId', 'chapterId', 'bookId', 'classId', 'source', 'verificationStatus', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(cqId) && isQuestionManager();
     }
@@ -1066,8 +1166,8 @@ service cloud.firestore {
       allow update: if isValidId(boardQuestionId) && isQuestionManager() && isValidBoardQuestion(incoming())
         && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'board', 'year', 'classId', 'groupId', 'subjectId', 'chapterId', 'questionType',
-          'content', 'source', 'verificationStatus', 'isPublished', 'updatedAt'
+          'board', 'year', 'classId', 'groupId', 'subjectId', 'chapterId', 'unitLabel', 'questionType',
+          'content', 'source', 'sourceCategory', 'verificationStatus', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(boardQuestionId) && isQuestionManager();
     }
@@ -1751,6 +1851,38 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if false;
+    }
+
+    // SSC English Blueprint & Practice Tasks
+    match /english_blueprints/{blueprintId} {
+      allow get: if isValidId(blueprintId);
+      allow list: if true;
+      allow create: if isValidId(blueprintId) && (isQuestionManager() || isContentManager()) && isValidEnglishBlueprint(incoming())
+        && incoming().id == blueprintId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(blueprintId) && (isQuestionManager() || isContentManager()) && isValidEnglishBlueprint(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'titleBn', 'titleEn', 'paper1TotalMarks', 'paper2TotalMarks', 'sections', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(blueprintId) && isPlatformAdmin();
+    }
+
+    match /english_tasks/{taskId} {
+      allow get: if isValidId(taskId) && (isAdmin() || resource == null || existing().isPublished == true);
+      allow list: if isAdmin() || existing().isPublished == true;
+      allow create: if isValidId(taskId) && (isQuestionManager() || isContentManager()) && isValidEnglishTask(incoming())
+        && incoming().id == taskId
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId) && (isQuestionManager() || isContentManager()) && isValidEnglishTask(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'classId', 'paper', 'sectionType', 'title', 'passageText', 'prompt', 'marks', 'difficulty',
+          'subQuestions', 'modelAnswer', 'explanation', 'grammarRule', 'writingTips', 'source', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(taskId) && (isQuestionManager() || isContentManager());
     }
   }
 }

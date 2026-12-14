@@ -231,6 +231,34 @@ export function DashboardPage() {
     return Math.max(0, diff);
   }, [extras.targetExamDate]);
 
+  const weakSubjectStats = useMemo(() => {
+    return progress
+      .filter((p) => p.totalAttempted >= 3)
+      .map((p) => {
+        const sub = subjects.find((s) => s.id === p.subjectId);
+        const acc = Math.round((p.totalCorrect / p.totalAttempted) * 100);
+        return {
+          subjectId: p.subjectId,
+          title: sub ? (lang === 'bn' ? sub.nameBn : sub.nameEn) : p.subjectId,
+          acc,
+          wrongCount: p.wrongQuestionIds.length,
+        };
+      })
+      .filter((item) => item.acc < 70 || item.wrongCount > 0)
+      .sort((a, b) => a.acc - b.acc)
+      .slice(0, 3);
+  }, [progress, subjects, lang]);
+
+  const totalWrongQueued = useMemo(
+    () => Array.from(new Set(progress.flatMap((p) => p.wrongQuestionIds))).length,
+    [progress]
+  );
+
+  const dueSpacedFlashcardsCount = useMemo(() => {
+    const now = Date.now();
+    return Object.values(extras.sm2Cards).filter((r) => new Date(r.nextReviewIso).getTime() <= now).length;
+  }, [extras.sm2Cards]);
+
   const handleDailyCheckIn = async () => {
     if (!firebaseUser || checkedInToday || checkingIn) return;
     setCheckingIn(true);
@@ -531,6 +559,120 @@ export function DashboardPage() {
             );
           })}
         </div>
+
+        {/* Class 10 SSC Complete Suite Banner */}
+        {studentClassId === 'class-10' && (
+          <section className="rounded-xl border border-[#203A32]/25 dark:border-[#D8B878]/35 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h3 className="font-display text-base font-bold">
+                  {t('Class 10 SSC সম্পূর্ণ প্রস্তুতি হাব', 'Class 10 SSC Preparation Hub')}
+                </h3>
+                <p className="text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                  {t(
+                    'বোর্ড স্ট্যান্ডার্ড English Paper 1 & 2, ১০ বছরের যাচাইকৃত বোর্ড প্রশ্ন, এবং অধ্যায়-ইউনিটভিত্তিক পূর্ণাঙ্গ অনুশীলন।',
+                    'Dedicated SSC English Paper 1 & 2 studio, verified 10-year Board archive, and chapter-unit practice.'
+                  )}
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-md bg-[#203A32]/10 dark:bg-[#D8B878]/15 text-[11px] font-mono font-semibold text-[#203A32] dark:text-[#D8B878]">
+                SSC NCTB
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Link
+                to="/english-ssc"
+                className="p-3.5 rounded-lg border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 hover:border-[#203A32] dark:hover:border-[#D8B878] transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{t('SSC English Studio (১ম ও ২য় পত্র)', 'SSC English Studio')}</p>
+                  <p className="text-[11px] text-[#202824]/65 dark:text-[#F2EFE9]/65 truncate">
+                    {t('Passage, Grammar, Writing + Test', 'Passages, Grammar & Writing')}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/board-questions"
+                className="p-3.5 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 hover:border-[#203A32] dark:hover:border-[#D8B878] transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{t('১০ বছরের যাচাইকৃত বোর্ড প্রশ্ন', 'Verified 10-Yr Board Archive')}</p>
+                  <p className="text-[11px] text-[#202824]/65 dark:text-[#F2EFE9]/65 truncate">
+                    {t('বোর্ড, সাল ও অধ্যায় ফিল্টার', 'Filter by Board, Year & Chapter')}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/exams?category=ssc_model"
+                className="p-3.5 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 hover:border-[#203A32] dark:hover:border-[#D8B878] transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{t('SSC মডেল ও রিভিশন টেস্ট', 'SSC Model & Revision Tests')}</p>
+                  <p className="text-[11px] text-[#202824]/65 dark:text-[#F2EFE9]/65 truncate">
+                    {t('প্রি-টেস্ট, টেস্ট ও পূর্ণ সিলেবাস', 'Pre-Test, Test Exam & Full Book')}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {/* Weak-Topic & Spaced Revision Queue */}
+        {firebaseUser && (weakSubjectStats.length > 0 || totalWrongQueued > 0 || dueSpacedFlashcardsCount > 0) && (
+          <section className="rounded-xl border border-amber-500/25 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-sm sm:text-base font-bold">
+                  {t('স্মার্ট রিভিশন ও দুর্বল টপিক কিউ', 'Weak-Topic & Spaced Revision Queue')}
+                </h3>
+                <p className="text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70 font-mono tabular-nums">
+                  {t(
+                    `ভুল প্রশ্ন বাকি: ${totalWrongQueued}টি · ফ্ল্যাশকার্ড ডিউ: ${dueSpacedFlashcardsCount}টি`,
+                    `Wrong queue: ${totalWrongQueued} · Due flashcards: ${dueSpacedFlashcardsCount}`
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {totalWrongQueued > 0 && (
+                  <Link
+                    to="/practice?mode=wrong_review"
+                    className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+                  >
+                    {t('ভুল প্রশ্ন অনুশীলন', 'Retry Wrong MCQs')}
+                  </Link>
+                )}
+                <Link
+                  to="/flashcards"
+                  className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+                >
+                  {t('SM-2 ফ্ল্যাশকার্ড', 'SM-2 Flashcards')}
+                </Link>
+              </div>
+            </div>
+            {weakSubjectStats.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {weakSubjectStats.map((ws) => (
+                  <Link
+                    key={ws.subjectId}
+                    to={`/practice?subject=${ws.subjectId}`}
+                    className="p-3 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 hover:border-[#203A32]/40 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold truncate">{ws.title}</p>
+                      <p className="text-[11px] font-mono text-amber-700 dark:text-amber-300 tabular-nums">
+                        {ws.acc}% {t('সঠিকতা', 'acc')} · {ws.wrongCount} {t('ভুল', 'wrong')}
+                      </p>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* 7-Day Streak Tracker & Curious Nudge */}
         {firebaseUser && (

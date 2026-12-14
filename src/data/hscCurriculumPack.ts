@@ -1,8 +1,11 @@
 import type {
   DifficultyLevel,
   EducationBoard,
+  ExamCategory,
   FlashcardItem,
   HscGroupId,
+  QuestionSourceBucket,
+  QuestionTypeTag,
   VerificationStatus,
 } from '../types';
 
@@ -23,6 +26,7 @@ export interface SeedSubjectItem {
 export interface SeedChapterItem {
   id: string;
   subjectId: string;
+  bookId?: string;
   order: number;
   titleBn: string;
   titleEn: string;
@@ -35,6 +39,8 @@ export interface SeedTopicItem {
   id: string;
   subjectId: string;
   chapterId: string;
+  bookId?: string;
+  unitLabel?: string;
   order: number;
   titleBn: string;
   titleEn: string;
@@ -47,9 +53,15 @@ export interface SeedMcqItem {
   options: [string, string, string, string];
   correctIndex: 0 | 1 | 2 | 3;
   explanation: string;
+  wrongOptionReasons?: [string, string, string, string];
+  formulaHint?: string;
+  questionTypeTag?: QuestionTypeTag;
+  sourceCategory?: QuestionSourceBucket;
   subjectId: string;
   chapterId: string;
+  bookId?: string;
   topicId?: string;
+  classId?: string;
   difficulty: DifficultyLevel;
   source: string;
   verificationStatus: VerificationStatus;
@@ -68,8 +80,13 @@ export interface SeedCqItem {
   modelAnswerGa: string;
   modelAnswerGha: string;
   markingGuideline: string;
+  marksBreakdown?: [number, number, number, number];
+  writingGuidelines?: string;
+  rubricCriteria?: string[];
   subjectId: string;
   chapterId: string;
+  bookId?: string;
+  classId?: string;
   source: string;
   verificationStatus: VerificationStatus;
   isPublished: boolean;
@@ -79,12 +96,15 @@ export interface SeedBoardQuestionItem {
   id: string;
   board: EducationBoard;
   year: number;
+  classId?: string;
   groupId: HscGroupId;
   subjectId: string;
   chapterId?: string;
+  unitLabel?: string;
   questionType: 'mcq' | 'cq';
   content: string;
   source: string;
+  sourceCategory?: QuestionSourceBucket;
   verificationStatus: VerificationStatus;
   isPublished: boolean;
 }
@@ -94,7 +114,9 @@ export interface SeedExamItem {
   title: string;
   instructions: string;
   subjectId: string;
+  classId?: string;
   groupId: HscGroupId;
+  examCategory?: ExamCategory;
   questionIds: string[];
   durationMinutes: number;
   totalMarks: number;

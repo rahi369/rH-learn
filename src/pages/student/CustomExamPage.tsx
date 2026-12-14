@@ -54,8 +54,26 @@ export function CustomExamPage() {
   const [cohortProfiles, setCohortProfiles] = useState<LeaderboardProfile[]>([]);
   const [pastExams, setPastExams] = useState<CustomExamRecord[]>([]);
 
+  const urlMode = searchParams.get('mode') || '';
+  const initialCount =
+    urlMode === 'full_book'
+      ? 30
+      : urlMode === 'chapter_test' || urlMode === 'revision' || urlMode === 'board_10yr'
+      ? 25
+      : 15;
+  const initialTitle =
+    urlMode === 'full_book'
+      ? 'Full Book Model Test'
+      : urlMode === 'chapter_test'
+      ? 'Chapter MCQ Test'
+      : urlMode === 'revision'
+      ? 'Revision Mock Test'
+      : urlMode === 'board_10yr'
+      ? '10-Year Board Mock Test'
+      : '';
+
   const [sourceMode, setSourceMode] = useState<'bank' | 'ai'>(
-    searchParams.get('mode') === 'ai' ? 'ai' : 'bank'
+    urlMode === 'ai' ? 'ai' : 'bank'
   );
   const [showAllYears, setShowAllYears] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState<string>(
@@ -65,16 +83,18 @@ export function CustomExamPage() {
     searchParams.get('chapter') || 'all'
   );
   const [sourceCategory, setSourceCategory] = useState<QuestionSourceCategory>(
-    searchParams.get('board') || searchParams.get('year') ? 'board' : 'all'
+    urlMode === 'board_10yr' || searchParams.get('board') || searchParams.get('year')
+      ? 'board'
+      : 'all'
   );
   const [boardFilter, setBoardFilter] = useState<string>(searchParams.get('board') || 'all');
   const [yearFilter, setYearFilter] = useState<string>(searchParams.get('year') || 'all');
   const [difficulty, setDifficulty] = useState<DifficultyLevel | 'all'>('all');
-  const [questionCount, setQuestionCount] = useState<number>(15);
-  const [durationMinutes, setDurationMinutes] = useState<number>(15);
+  const [questionCount, setQuestionCount] = useState<number>(initialCount);
+  const [durationMinutes, setDurationMinutes] = useState<number>(initialCount);
   const [negativeMark, setNegativeMark] = useState<number>(0.25);
   const [customAiTopic, setCustomAiTopic] = useState<string>('');
-  const [examTitle, setExamTitle] = useState<string>('');
+  const [examTitle, setExamTitle] = useState<string>(initialTitle);
 
   // Active exam runner state
   const [phase, setPhase] = useState<'setup' | 'running' | 'review'>('setup');
@@ -182,7 +202,10 @@ export function CustomExamPage() {
       if (selectedSubject !== 'all' && q.subjectId !== selectedSubject) return false;
       if (selectedChapter !== 'all' && q.chapterId !== selectedChapter) return false;
       if (difficulty !== 'all' && q.difficulty !== difficulty) return false;
-      if (sourceCategory !== 'all' && classifyQuestionSource(q.source) !== sourceCategory) {
+      if (
+        sourceCategory !== 'all' &&
+        classifyQuestionSource(q.source, q.sourceCategory) !== sourceCategory
+      ) {
         return false;
       }
       if (boardFilter !== 'all' || yearFilter !== 'all') {
@@ -652,6 +675,7 @@ export function CustomExamPage() {
                     >
                       <option value="all">{t('সকল উৎস (বোর্ড + পাঠ্যবই)', 'All Sources')}</option>
                       <option value="board">{t('১০ বছরের বোর্ড প্রশ্ন', '10-Year Board Archive')}</option>
+                      <option value="practice">{t('প্র্যাকটিস প্রশ্নব্যাংক', 'Practice Question Bank')}</option>
                       <option value="textbook">{t('পাঠ্যবই অনুশীলনী', 'Textbook Exercise')}</option>
                       <option value="college">{t('কলেজ/স্কুল টেস্ট', 'College/School Test')}</option>
                     </select>

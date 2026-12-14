@@ -11,7 +11,7 @@ export function Footer() {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <footer className="border-t border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D]">
+    <footer className="border-t border-[#1B3B31]/10 dark:border-white/10 bg-[#FFFFFF]/90 dark:bg-[#131F1B]/90 backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10 border-b border-[#202824]/10 dark:border-white/10">
           <div className="md:col-span-2 space-y-3">

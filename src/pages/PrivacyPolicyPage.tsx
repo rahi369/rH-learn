@@ -7,7 +7,7 @@ export function PrivacyPolicyPage() {
   const { t } = useLanguage();
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F5F0] dark:bg-[#101714] text-[#202824] dark:text-[#F2EFE9]">
+    <div className="relative z-10 min-h-screen flex flex-col bg-transparent text-[#1B2420] dark:text-[#F2EFE9]">
       <Navbar />
 
       <main className="flex-1 max-w-3xl mx-auto px-4 sm:px-6 py-12 space-y-6">
@@ -15,7 +15,7 @@ export function PrivacyPolicyPage() {
           <h1 className="font-display text-3xl font-bold">
             {t('গোপনীয়তা নীতি', 'Privacy Policy')}
           </h1>
-          <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
+          <p className="text-sm text-[#1B2420]/70 dark:text-[#F2EFE9]/70">
             {t(
               'RH Learn শিক্ষার্থীদের ব্যক্তিগত তথ্যের সর্বোচ্চ সুরক্ষা নিশ্চিত করতে প্রতিশ্রুতিবদ্ধ।',
               'RH Learn is committed to protecting student privacy with strict data minimization.'
@@ -23,7 +23,7 @@ export function PrivacyPolicyPage() {
           </p>
         </div>
 
-        <section className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-4 text-sm leading-relaxed text-[#202824]/85 dark:text-[#F2EFE9]/85">
+        <section className="rounded-2xl border border-[#1B3B31]/12 dark:border-white/12 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 backdrop-blur-xs p-6 space-y-4 text-sm leading-relaxed text-[#1B2420]/85 dark:text-[#F2EFE9]/85">
           <h2 className="font-display text-lg font-semibold text-[#202824] dark:text-[#F2EFE9]">
             {t('১. সংগৃহীত তথ্য', '1. Information We Collect')}
           </h2>

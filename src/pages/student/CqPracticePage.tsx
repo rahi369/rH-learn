@@ -95,13 +95,9 @@ export function CqPracticePage() {
   const [timerSeconds, setTimerSeconds] = useState(25 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
 
-  // Self-evaluation rubric & AI practice feedback
-  const [rubricChecks, setRubricChecks] = useState<Record<'ka' | 'kha' | 'ga' | 'gha', boolean>>({
-    ka: false,
-    kha: false,
-    ga: false,
-    gha: false,
-  });
+  // Self-evaluation rubric, writing guide & AI practice feedback
+  const [showWritingGuide, setShowWritingGuide] = useState(false);
+  const [rubricChecks, setRubricChecks] = useState<Record<string, boolean>>({});
   const [evaluatingAi, setEvaluatingAi] = useState(false);
   const [aiEval, setAiEval] = useState<CqEvaluationResult | null>(null);
 
@@ -232,7 +228,7 @@ export function CqPracticePage() {
       if (selectedChapter !== 'all' && q.chapterId !== selectedChapter) {
         return false;
       }
-      if (sourceFilter !== 'all' && classifyQuestionSource(q.source) !== sourceFilter) {
+      if (sourceFilter !== 'all' && classifyQuestionSource(q.source, q.sourceCategory) !== sourceFilter) {
         return false;
       }
       return true;
@@ -249,7 +245,7 @@ export function CqPracticePage() {
   useEffect(() => {
     setAiEval(null);
     setAutoSaveStatus(null);
-    setRubricChecks({ ka: false, kha: false, ga: false, gha: false });
+    setRubricChecks({});
     if (!activeCq || !firebaseUser) {
       setAnswerKa('');
       setAnswerKha('');
@@ -422,8 +418,9 @@ export function CqPracticePage() {
     }
   };
 
-  const sourceLabel = (src: string) => {
-    const cat = classifyQuestionSource(src);
+  const sourceLabel = (q: CqQuestion) => {
+    const cat = classifyQuestionSource(q.source, q.sourceCategory);
+    if (cat === 'practice') return t('প্র্যাকটিস ব্যাংক', 'Practice Bank');
     if (cat === 'textbook') return t('অনুশীলনী', 'Textbook');
     if (cat === 'college') return t('কলেজ টেস্ট', 'College Test');
     return t('বোর্ড প্রশ্ন', 'Board');
@@ -449,7 +446,8 @@ export function CqPracticePage() {
             {(
               [
                 { id: 'all', label: t('সব উৎস', 'All Sources') },
-                { id: 'textbook', label: t('পাঠ্যবই অনুশীলনী', 'Textbook Exercise') },
+                { id: 'practice', label: t('প্র্যাকটিস ব্যাংক', 'Practice Bank') },
+                { id: 'textbook', label: t('পাঠ্যবই অনুশীলনী', 'Textbook') },
                 { id: 'board', label: t('বোর্ড প্রশ্ন', 'Board Archive') },
                 { id: 'college', label: t('কলেজ টেস্ট', 'College Test') },
               ] as const
@@ -683,7 +681,7 @@ export function CqPracticePage() {
             <article className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#315B4D] dark:text-[#D8B878]">
                 <span className="font-semibold">
-                  {sourceLabel(activeCq.source)} · {activeCq.source} · {activeCq.verificationStatus}
+                  {sourceLabel(activeCq)} · {activeCq.source} · {activeCq.verificationStatus === 'verified' ? t('যাচাইকৃত', 'Verified') : t('প্র্যাকটিস / পর্যালোচনাধীন', 'Practice')}
                   {autoSaveStatus ? ` · ${autoSaveStatus}` : ''}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
@@ -735,17 +733,44 @@ export function CqPracticePage() {
                 {activeCq.stem}
               </div>
 
+              {activeCq.writingGuidelines && (
+                <div className="rounded-lg border border-[#203A32]/15 dark:border-[#D8B878]/25 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 p-3 space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowWritingGuide((v) => !v)}
+                    className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878] hover:underline"
+                  >
+                    {showWritingGuide
+                      ? t('উত্তর লেখার নির্দেশনা লুকান', 'Hide Writing Guidelines')
+                      : t('উত্তর লেখার নির্দেশনা দেখুন', 'View Writing Guidelines')}
+                  </button>
+                  {showWritingGuide && (
+                    <p className="text-xs leading-relaxed text-[#202824]/85 dark:text-[#F2EFE9]/85">
+                      {activeCq.writingGuidelines}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-4">
-                {[
-                  { key: 'ka' as const, label: 'ক (১ নম্বর)', prompt: activeCq.partKa, value: answerKa, setter: setAnswerKa, model: activeCq.modelAnswerKa, rows: 2 },
-                  { key: 'kha' as const, label: 'খ (২ নম্বর)', prompt: activeCq.partKha, value: answerKha, setter: setAnswerKha, model: activeCq.modelAnswerKha, rows: 3 },
-                  { key: 'ga' as const, label: 'গ (৩ নম্বর)', prompt: activeCq.partGa, value: answerGa, setter: setAnswerGa, model: activeCq.modelAnswerGa, rows: 4 },
-                  { key: 'gha' as const, label: 'ঘ (৪ নম্বর)', prompt: activeCq.partGha, value: answerGha, setter: setAnswerGha, model: activeCq.modelAnswerGha, rows: 5 },
-                ].map((part) => (
-                  <div key={part.label} className="space-y-2 pt-3 border-t border-[#202824]/10 dark:border-white/10">
+                {(() => {
+                  const marks = activeCq.marksBreakdown || [1, 2, 3, 4];
+                  return [
+                    { key: 'ka' as const, label: 'ক', mark: marks[0] ?? 1, prompt: activeCq.partKa, value: answerKa, setter: setAnswerKa, model: activeCq.modelAnswerKa, rows: 2 },
+                    { key: 'kha' as const, label: 'খ', mark: marks[1] ?? 2, prompt: activeCq.partKha, value: answerKha, setter: setAnswerKha, model: activeCq.modelAnswerKha, rows: 3 },
+                    { key: 'ga' as const, label: 'গ', mark: marks[2] ?? 3, prompt: activeCq.partGa, value: answerGa, setter: setAnswerGa, model: activeCq.modelAnswerGa, rows: 4 },
+                    { key: 'gha' as const, label: 'ঘ', mark: marks[3] ?? 4, prompt: activeCq.partGha, value: answerGha, setter: setAnswerGha, model: activeCq.modelAnswerGha, rows: 5 },
+                  ];
+                })().map((part) => (
+                  <div key={part.key} className="space-y-2 pt-3 border-t border-[#202824]/10 dark:border-white/10">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold">
-                        <span className="text-[#203A32] dark:text-[#D8B878] mr-1.5">{part.label}:</span>
+                        <span className="inline-flex items-center gap-1.5 mr-2">
+                          <span className="text-[#203A32] dark:text-[#D8B878]">{part.label})</span>
+                          <span className="px-1.5 py-0.5 rounded bg-[#203A32]/10 dark:bg-[#D8B878]/15 text-[#203A32] dark:text-[#D8B878] font-mono text-[11px]">
+                            {part.mark} {t('নম্বর', 'Marks')}
+                          </span>
+                        </span>
                         {part.prompt}
                       </p>
                       <span className="text-[11px] font-mono text-[#202824]/55 dark:text-[#F2EFE9]/55 tabular-nums">
@@ -762,7 +787,7 @@ export function CqPracticePage() {
                     {showModelAnswers && (
                       <div className="p-3.5 rounded-lg bg-[#203A32]/5 dark:bg-[#D8B878]/10 border border-[#203A32]/15 dark:border-[#D8B878]/25 text-sm space-y-1">
                         <p className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
-                          {t('যাচাইকৃত নমুনা উত্তর', 'Teacher-Verified Model Answer')}
+                          {t('আদর্শ নমুনা উত্তর', 'Model Answer')}
                         </p>
                         <FormattedMathText text={part.model} enableSpeech />
                       </div>
@@ -775,25 +800,26 @@ export function CqPracticePage() {
               <div className="p-4 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 space-y-2">
                 <p className="text-xs font-semibold flex items-center gap-1.5 text-[#315B4D] dark:text-[#D8B878]">
                   <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('স্ব-মূল্যায়ন রুব্রিক চেকলিস্ট', 'Self-Evaluation Rubric Checklist')}</span>
+                  <span>{t('মূল্যায়ন রুব্রিক চেকলিস্ট', 'Evaluation Rubric Checklist')}</span>
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  {(
-                    [
-                      { k: 'ka' as const, text: t('ক (১): সরাসরি ও নির্ভুল সংজ্ঞা/তথ্য', 'Ka (1): Direct, accurate recall') },
-                      { k: 'kha' as const, text: t('খ (২): জ্ঞান + ব্যাখ্যামূলক অনুধাবন', 'Kha (2): Knowledge + explanation') },
-                      { k: 'ga' as const, text: t('গ (৩): সূত্র/ধারণা প্রয়োগ ও সঠিক একক', 'Ga (3): Concept application & units') },
-                      { k: 'gha' as const, text: t('ঘ (৪): যুক্তিনির্ভর বিশ্লেষণ ও সিদ্ধান্ত', 'Gha (4): Analytical reasoning & conclusion') },
-                    ]
+                  {(activeCq.rubricCriteria && activeCq.rubricCriteria.length > 0
+                    ? activeCq.rubricCriteria.map((text, idx) => ({ k: `rc-${idx}`, text }))
+                    : [
+                        { k: 'ka', text: t('ক (১): সরাসরি ও নির্ভুল সংজ্ঞা/তথ্য', 'Ka (1): Direct, accurate recall') },
+                        { k: 'kha', text: t('খ (২): জ্ঞান + ব্যাখ্যামূলক অনুধাবন', 'Kha (2): Knowledge + explanation') },
+                        { k: 'ga', text: t('গ (৩): সূত্র/ধারণা প্রয়োগ ও সঠিক একক', 'Ga (3): Concept application & units') },
+                        { k: 'gha', text: t('ঘ (৪): যুক্তিনির্ভর বিশ্লেষণ ও সিদ্ধান্ত', 'Gha (4): Analytical reasoning & conclusion') },
+                      ]
                   ).map((item) => (
-                    <label key={item.k} className="inline-flex items-center gap-2 cursor-pointer">
+                    <label key={item.k} className="inline-flex items-start gap-2 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={rubricChecks[item.k]}
+                        checked={Boolean(rubricChecks[item.k])}
                         onChange={(e) =>
                           setRubricChecks((prev) => ({ ...prev, [item.k]: e.target.checked }))
                         }
-                        className="accent-[#203A32]"
+                        className="accent-[#203A32] mt-0.5"
                       />
                       <span>{item.text}</span>
                     </label>

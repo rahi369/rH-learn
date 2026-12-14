@@ -304,11 +304,11 @@ export function AuthPage({ mode }: AuthPageProps) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F5F0] dark:bg-[#101714] text-[#202824] dark:text-[#F2EFE9]">
+    <div className="relative z-10 min-h-screen flex flex-col bg-transparent text-[#1B2420] dark:text-[#F2EFE9]">
       <Navbar />
 
       <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-12">
-        <div className="w-full max-w-lg rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 sm:p-8 space-y-6">
+        <div className="w-full max-w-lg rounded-2xl border border-[#1B3B31]/12 dark:border-[#D8B878]/20 bg-[#FFFFFF]/94 dark:bg-[#131F1B]/94 backdrop-blur-sm shadow-xl p-6 sm:p-8 space-y-6">
           {firebaseUser && !isEmailVerified && (
             <div className="rounded-lg border border-[#D8B878]/50 bg-[#D8B878]/10 p-4 space-y-3">
               <div className="flex items-start gap-2.5">

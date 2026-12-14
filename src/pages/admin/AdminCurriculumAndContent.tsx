@@ -1,19 +1,25 @@
 import React, { useEffect, useState } from 'react';
+import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { Plus, Trash2, Upload } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { ALL_CLASS_OPTIONS } from '../../data/schoolCurriculumPack';
 import {
+  bulkImportBoardQuestions,
+  bulkImportCqQuestions,
   bulkImportMcqQuestions,
   BulkMcqInputItem,
+  deleteBoardQuestion,
   deleteChapterDoc,
+  deleteCqQuestion,
   deleteMcqQuestion,
   deleteSubjectDoc,
-  fetchBoardQuestions,
+  deleteTopicDoc,
+  fetchBoardQuestionsPage,
   fetchChapters,
   fetchClasses,
-  fetchCqQuestions,
+  fetchCqQuestionsPage,
   fetchGroups,
-  fetchMcqQuestions,
+  fetchMcqQuestionsPage,
   fetchSubjects,
   fetchTopics,
   upsertBoardQuestion,
@@ -36,6 +42,8 @@ import {
   EducationBoard,
   HscGroupId,
   McqQuestion,
+  QuestionSourceBucket,
+  QuestionTypeTag,
   Subject,
   Topic,
   VerificationStatus,
@@ -474,6 +482,7 @@ export function AdminChaptersAndTopicsSection({ actor, mode }: { actor: ActorInf
   const [subjectId, setSubjectId] = useState('');
   const [chapterId, setChapterId] = useState('');
   const [editId, setEditId] = useState('');
+  const [unitLabel, setUnitLabel] = useState('');
   const [order, setOrder] = useState(1);
   const [titleBn, setTitleBn] = useState('');
   const [titleEn, setTitleEn] = useState('');
@@ -506,10 +515,24 @@ export function AdminChaptersAndTopicsSection({ actor, mode }: { actor: ActorInf
     } else {
       const ch = chapters.find((c) => c.id === chapterId);
       if (!ch || !titleBn.trim() || !titleEn.trim()) return;
-      await upsertTopic({ id: editId, subjectId: ch.subjectId, chapterId, order, titleBn, titleEn, isPublished }, !editId, actor);
-      setFeedback(t('টপিক সংরক্ষিত হয়েছে।', 'Topic saved.'));
+      await upsertTopic(
+        {
+          id: editId,
+          subjectId: ch.subjectId,
+          chapterId,
+          unitLabel: unitLabel.trim() || undefined,
+          order,
+          titleBn,
+          titleEn,
+          isPublished,
+        },
+        !editId,
+        actor
+      );
+      setFeedback(t('ইউনিট/টপিক সংরক্ষিত হয়েছে।', 'Unit / Topic saved.'));
     }
     setEditId('');
+    setUnitLabel('');
     setTitleBn('');
     setTitleEn('');
     void load();
@@ -520,29 +543,38 @@ export function AdminChaptersAndTopicsSection({ actor, mode }: { actor: ActorInf
       {actor.canEditContent && (
         <form onSubmit={handleSave} className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">
           <h2 className="font-display text-base font-semibold">
-            {mode === 'chapters' ? t('অধ্যায় যোগ / সম্পাদনা', 'Add / Edit Chapter') : t('টপিক যোগ / সম্পাদনা', 'Add / Edit Topic')}
+            {mode === 'chapters' ? t('অধ্যায় যোগ / সম্পাদনা', 'Add / Edit Chapter') : t('ইউনিট ও টপিক যোগ / সম্পাদনা', 'Add / Edit Unit or Topic')}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
             {mode === 'chapters' ? (
               <select
                 value={subjectId}
                 onChange={(e) => setSubjectId(e.target.value)}
-                className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+                className="sm:col-span-2 px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
               >
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>{s.nameBn}</option>
                 ))}
               </select>
             ) : (
-              <select
-                value={chapterId}
-                onChange={(e) => setChapterId(e.target.value)}
-                className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-              >
-                {chapters.map((c) => (
-                  <option key={c.id} value={c.id}>{c.titleBn}</option>
-                ))}
-              </select>
+              <>
+                <select
+                  value={chapterId}
+                  onChange={(e) => setChapterId(e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+                >
+                  {chapters.map((c) => (
+                    <option key={c.id} value={c.id}>{c.titleBn}</option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  placeholder={t('ইউনিট (যেমন Unit 1)', 'Unit label (e.g. Unit 1)')}
+                  value={unitLabel}
+                  onChange={(e) => setUnitLabel(e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+                />
+              </>
             )}
             <input
               type="number"
@@ -621,9 +653,41 @@ export function AdminChaptersAndTopicsSection({ actor, mode }: { actor: ActorInf
           : topics.map((tp) => (
               <div key={tp.id} className="p-4 flex items-center justify-between gap-4 text-sm">
                 <div>
-                  <p className="font-semibold">{tp.order}. {tp.titleBn}</p>
+                  <p className="font-semibold">
+                    {tp.unitLabel ? `${tp.unitLabel}: ` : `${tp.order}. `}
+                    {tp.titleBn}
+                  </p>
                   <p className="text-xs text-[#202824]/60 dark:text-[#F2EFE9]/60">{tp.chapterId} · {tp.titleEn}</p>
                 </div>
+                {actor.canEditContent && (
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditId(tp.id);
+                        setChapterId(tp.chapterId);
+                        setUnitLabel(tp.unitLabel || '');
+                        setOrder(tp.order);
+                        setTitleBn(tp.titleBn);
+                        setTitleEn(tp.titleEn);
+                        setIsPublished(tp.isPublished !== false);
+                      }}
+                      className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                    >
+                      {t('সম্পাদনা', 'Edit')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await deleteTopicDoc(tp.id, actor);
+                        void load();
+                      }}
+                      className="text-red-700 dark:text-red-400"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
       </div>
@@ -636,6 +700,12 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [questions, setQuestions] = useState<McqQuestion[]>([]);
+  const [cursor, setCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(false);
+
+  const [filterSubjectId, setFilterSubjectId] = useState('');
+  const [filterChapterId, setFilterChapterId] = useState('');
 
   const [editId, setEditId] = useState('');
   const [subjectId, setSubjectId] = useState('');
@@ -647,6 +717,9 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
   const [opt3, setOpt3] = useState('');
   const [correctIndex, setCorrectIndex] = useState<0 | 1 | 2 | 3>(0);
   const [explanation, setExplanation] = useState('');
+  const [formulaHint, setFormulaHint] = useState('');
+  const [questionTypeTag, setQuestionTypeTag] = useState<QuestionTypeTag>('conceptual');
+  const [sourceCategory, setSourceCategory] = useState<QuestionSourceBucket>('practice');
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('medium');
   const [source, setSource] = useState('NCTB Textbook / Verified Practice');
   const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('verified');
@@ -654,20 +727,38 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
   const [csvText, setCsvText] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const load = async () => {
-    const [subjs, chs, qs] = await Promise.all([
+  const loadMeta = async () => {
+    const [subjs, chs] = await Promise.all([
       fetchSubjects(true),
       fetchChapters(undefined, true),
-      fetchMcqQuestions({ includeDrafts: true }),
     ]);
     setSubjects(subjs);
     setChapters(chs);
-    setQuestions(qs);
     if (!subjectId && subjs.length > 0) setSubjectId(subjs[0].id);
     if (!chapterId && chs.length > 0) setChapterId(chs[0].id);
   };
+
+  const loadPage = async (reset: boolean, subjFilter = filterSubjectId, chapFilter = filterChapterId) => {
+    setLoadingPage(true);
+    try {
+      const page = await fetchMcqQuestionsPage({
+        subjectId: subjFilter || undefined,
+        chapterId: chapFilter || undefined,
+        pageSize: 30,
+        cursor: reset ? null : cursor,
+        includeDrafts: true,
+      });
+      setQuestions((prev) => (reset ? page.items : [...prev, ...page.items]));
+      setCursor(page.lastDoc);
+      setHasMore(page.hasMore);
+    } finally {
+      setLoadingPage(false);
+    }
+  };
+
   useEffect(() => {
-    void load();
+    void loadMeta();
+    void loadPage(true, '', '');
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -715,6 +806,9 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
         options: [opt0.trim(), opt1.trim(), opt2.trim(), opt3.trim()],
         correctIndex,
         explanation: explanation.trim(),
+        formulaHint: formulaHint.trim() || undefined,
+        questionTypeTag,
+        sourceCategory,
         subjectId,
         chapterId,
         topicId: '',
@@ -733,8 +827,9 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
     setOpt2('');
     setOpt3('');
     setExplanation('');
+    setFormulaHint('');
     setFeedback(t('MCQ সংরক্ষিত হয়েছে।', 'MCQ saved.'));
-    void load();
+    void loadPage(true);
   };
 
   const handleCsvImport = async () => {
@@ -845,7 +940,7 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
           )
         : t(`${imported}টি MCQ প্রশ্ন সফলভাবে প্রকাশিত হয়েছে।`, `Successfully bulk imported ${imported} MCQ questions.`)
     );
-    void load();
+    void loadPage(true);
   };
 
   return (
@@ -891,7 +986,7 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
               <input type="text" placeholder="Option C (2)" value={opt2} onChange={(e) => setOpt2(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
               <input type="text" placeholder="Option D (3)" value={opt3} onChange={(e) => setOpt3(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <select value={correctIndex} onChange={(e) => setCorrectIndex(Number(e.target.value) as 0 | 1 | 2 | 3)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
                 <option value={0}>Correct: A (0)</option>
                 <option value={1}>Correct: B (1)</option>
@@ -903,6 +998,19 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
                 <option value="medium">Medium</option>
                 <option value="hard">Hard</option>
               </select>
+              <select value={questionTypeTag} onChange={(e) => setQuestionTypeTag(e.target.value as QuestionTypeTag)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+                <option value="conceptual">Conceptual</option>
+                <option value="application">Application</option>
+                <option value="analytical">Analytical</option>
+                <option value="board_standard">Board Standard</option>
+                <option value="exam_oriented">Exam Oriented</option>
+              </select>
+              <select value={sourceCategory} onChange={(e) => setSourceCategory(e.target.value as QuestionSourceBucket)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+                <option value="practice">Practice Bank</option>
+                <option value="board">Verified Board</option>
+                <option value="textbook">Textbook</option>
+                <option value="college">School/College Test</option>
+              </select>
               <select value={verificationStatus} onChange={(e) => setVerificationStatus(e.target.value as VerificationStatus)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
                 <option value="verified">Verified</option>
                 <option value="pending">Pending</option>
@@ -910,7 +1018,10 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
               </select>
               <input type="text" placeholder="Source" value={source} onChange={(e) => setSource(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
             </div>
-            <input type="text" placeholder={t('ব্যাখ্যা', 'Explanation')} value={explanation} onChange={(e) => setExplanation(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input type="text" placeholder={t('ব্যাখ্যা', 'Explanation')} value={explanation} onChange={(e) => setExplanation(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+              <input type="text" placeholder={t('সূত্র / হিন্ট (ঐচ্ছিক)', 'Formula / Hint (optional)')} value={formulaHint} onChange={(e) => setFormulaHint(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+            </div>
             <div className="flex items-center justify-between">
               <label className="inline-flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} />
@@ -947,53 +1058,111 @@ export function AdminMcqSection({ actor }: { actor: ActorInfo }) {
         </>
       )}
 
-      <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] divide-y divide-[#202824]/10 dark:divide-white/10">
-        {questions.map((q) => (
-          <div key={q.id} className="p-4 flex items-start justify-between gap-4 text-sm">
-            <div className="space-y-1">
-              <p className="font-medium">{q.questionText}</p>
-              <p className="text-xs text-[#202824]/60 dark:text-[#F2EFE9]/60">
-                {q.subjectId} · {q.difficulty} · {q.verificationStatus} · {q.isPublished ? 'Published' : 'Draft'}
-              </p>
-            </div>
-            {actor.canEditContent && (
-              <div className="flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditId(q.id);
-                    setSubjectId(q.subjectId);
-                    setChapterId(q.chapterId);
-                    setQuestionText(q.questionText);
-                    setOpt0(q.options[0]);
-                    setOpt1(q.options[1]);
-                    setOpt2(q.options[2]);
-                    setOpt3(q.options[3]);
-                    setCorrectIndex(q.correctIndex);
-                    setExplanation(q.explanation);
-                    setDifficulty(q.difficulty);
-                    setSource(q.source);
-                    setVerificationStatus(q.verificationStatus);
-                    setIsPublished(q.isPublished);
-                  }}
-                  className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
-                >
-                  {t('সম্পাদনা', 'Edit')}
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await deleteMcqQuestion(q.id, actor);
-                    void load();
-                  }}
-                  className="text-red-700 dark:text-red-400"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+      {/* Browser Filter + Cursor Paginated List */}
+      <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] overflow-hidden">
+        <div className="p-4 border-b border-[#202824]/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-semibold">
+            {t(`Firestore MCQ তালিকা (${questions.length}টি লোড হয়েছে)`, `Firestore MCQs (${questions.length} loaded)`)}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={filterSubjectId}
+              onChange={(e) => {
+                const nextSub = e.target.value;
+                setFilterSubjectId(nextSub);
+                setFilterChapterId('');
+                void loadPage(true, nextSub, '');
+              }}
+              className="px-2.5 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-xs"
+            >
+              <option value="">{t('সকল বিষয়', 'All Subjects')}</option>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>{s.nameBn}</option>
+              ))}
+            </select>
+            <select
+              value={filterChapterId}
+              onChange={(e) => {
+                const nextCh = e.target.value;
+                setFilterChapterId(nextCh);
+                void loadPage(true, filterSubjectId, nextCh);
+              }}
+              className="px-2.5 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-xs"
+            >
+              <option value="">{t('সকল অধ্যায়', 'All Chapters')}</option>
+              {chapters
+                .filter((c) => !filterSubjectId || c.subjectId === filterSubjectId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>{c.titleBn}</option>
+                ))}
+            </select>
           </div>
-        ))}
+        </div>
+
+        <div className="divide-y divide-[#202824]/10 dark:divide-white/10">
+          {questions.map((q) => (
+            <div key={q.id} className="p-4 flex items-start justify-between gap-4 text-sm">
+              <div className="space-y-1">
+                <p className="font-medium">{q.questionText}</p>
+                <p className="text-xs text-[#202824]/60 dark:text-[#F2EFE9]/60">
+                  {q.subjectId} · {q.difficulty} · {q.questionTypeTag || 'conceptual'} · {q.verificationStatus} · {q.isPublished ? 'Published' : 'Draft'}
+                </p>
+              </div>
+              {actor.canEditContent && (
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditId(q.id);
+                      setSubjectId(q.subjectId);
+                      setChapterId(q.chapterId);
+                      setQuestionText(q.questionText);
+                      setOpt0(q.options[0]);
+                      setOpt1(q.options[1]);
+                      setOpt2(q.options[2]);
+                      setOpt3(q.options[3]);
+                      setCorrectIndex(q.correctIndex);
+                      setExplanation(q.explanation);
+                      setFormulaHint(q.formulaHint || '');
+                      setQuestionTypeTag(q.questionTypeTag || 'conceptual');
+                      setSourceCategory(q.sourceCategory || 'practice');
+                      setDifficulty(q.difficulty);
+                      setSource(q.source);
+                      setVerificationStatus(q.verificationStatus);
+                      setIsPublished(q.isPublished);
+                    }}
+                    className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                  >
+                    {t('সম্পাদনা', 'Edit')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteMcqQuestion(q.id, actor);
+                      void loadPage(true);
+                    }}
+                    className="text-red-700 dark:text-red-400"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {hasMore && (
+          <div className="p-4 border-t border-[#202824]/10 dark:border-white/10 text-center">
+            <button
+              type="button"
+              disabled={loadingPage}
+              onClick={() => void loadPage(false)}
+              className="px-4 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold disabled:opacity-50"
+            >
+              {loadingPage ? t('লোড হচ্ছে...', 'Loading...') : t('আরও প্রশ্ন লোড করুন', 'Load Next Page')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1005,7 +1174,13 @@ export function AdminCqAndBoardSection({ actor, mode }: { actor: ActorInfo; mode
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [cqs, setCqs] = useState<CqQuestion[]>([]);
   const [bqs, setBqs] = useState<BoardQuestion[]>([]);
+  const [cqCursor, setCqCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [bqCursor, setBqCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(false);
 
+  const [filterSubjectId, setFilterSubjectId] = useState('');
+  const [editId, setEditId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [chapterId, setChapterId] = useState('');
   const [stem, setStem] = useState('');
@@ -1015,33 +1190,63 @@ export function AdminCqAndBoardSection({ actor, mode }: { actor: ActorInfo; mode
   const [partGha, setPartGha] = useState('');
   const [modelGa, setModelGa] = useState('');
   const [guideline, setGuideline] = useState('');
+  const [writingGuidelines, setWritingGuidelines] = useState('');
 
   const [board, setBoard] = useState<EducationBoard>('Dhaka');
   const [year, setYear] = useState(2024);
   const [groupId, setGroupId] = useState<HscGroupId>('science');
   const [bqType, setBqType] = useState<'mcq' | 'cq'>('cq');
   const [bqContent, setBqContent] = useState('');
+  const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('verified');
   const [source, setSource] = useState('Official Board Question Archive');
   const [isPublished, setIsPublished] = useState(true);
+  const [bulkJson, setBulkJson] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const load = async () => {
-    const [subjs, chs, cqList, bqList] = await Promise.all([
+  const loadMeta = async () => {
+    const [subjs, chs] = await Promise.all([
       fetchSubjects(true),
       fetchChapters(undefined, true),
-      fetchCqQuestions({ includeDrafts: true }),
-      fetchBoardQuestions(true),
     ]);
     setSubjects(subjs);
     setChapters(chs);
-    setCqs(cqList);
-    setBqs(bqList);
     if (!subjectId && subjs.length > 0) setSubjectId(subjs[0].id);
     if (!chapterId && chs.length > 0) setChapterId(chs[0].id);
   };
+
+  const loadPage = async (reset: boolean, subjFilter = filterSubjectId) => {
+    setLoadingPage(true);
+    try {
+      if (mode === 'cq') {
+        const page = await fetchCqQuestionsPage({
+          subjectId: subjFilter || undefined,
+          pageSize: 25,
+          cursor: reset ? null : cqCursor,
+          includeDrafts: true,
+        });
+        setCqs((prev) => (reset ? page.items : [...prev, ...page.items]));
+        setCqCursor(page.lastDoc);
+        setHasMore(page.hasMore);
+      } else {
+        const page = await fetchBoardQuestionsPage({
+          subjectId: subjFilter || undefined,
+          pageSize: 30,
+          cursor: reset ? null : bqCursor,
+          includeDrafts: true,
+        });
+        setBqs((prev) => (reset ? page.items : [...prev, ...page.items]));
+        setBqCursor(page.lastDoc);
+        setHasMore(page.hasMore);
+      }
+    } finally {
+      setLoadingPage(false);
+    }
+  };
+
   useEffect(() => {
-    void load();
-  }, []);
+    void loadMeta();
+    void loadPage(true, '');
+  }, [mode]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1050,7 +1255,7 @@ export function AdminCqAndBoardSection({ actor, mode }: { actor: ActorInfo; mode
       if (!stem.trim() || !partKa.trim() || !partKha.trim() || !partGa.trim() || !partGha.trim()) return;
       await upsertCqQuestion(
         {
-          id: '',
+          id: editId,
           stem,
           partKa,
           partKha,
@@ -1061,26 +1266,31 @@ export function AdminCqAndBoardSection({ actor, mode }: { actor: ActorInfo; mode
           modelAnswerGa: modelGa,
           modelAnswerGha: '',
           markingGuideline: guideline,
+          writingGuidelines: writingGuidelines.trim() || undefined,
           subjectId,
           chapterId,
           source,
-          verificationStatus: 'verified',
+          verificationStatus,
           isPublished,
         },
-        true,
+        !editId,
         actor
       );
+      setEditId('');
       setStem('');
       setPartKa('');
       setPartKha('');
       setPartGa('');
       setPartGha('');
+      setModelGa('');
+      setGuideline('');
+      setWritingGuidelines('');
       setFeedback(t('CQ সংরক্ষিত হয়েছে।', 'CQ saved.'));
     } else {
       if (!bqContent.trim()) return;
       await upsertBoardQuestion(
         {
-          id: '',
+          id: editId,
           board,
           year,
           groupId,
@@ -1089,99 +1299,307 @@ export function AdminCqAndBoardSection({ actor, mode }: { actor: ActorInfo; mode
           questionType: bqType,
           content: bqContent,
           source,
-          verificationStatus: 'verified',
+          sourceCategory: verificationStatus === 'verified' ? 'board' : 'practice',
+          verificationStatus,
           isPublished,
         },
-        true,
+        !editId,
         actor
       );
+      setEditId('');
       setBqContent('');
       setFeedback(t('বোর্ড প্রশ্ন সংরক্ষিত হয়েছে।', 'Board question saved.'));
     }
-    void load();
+    void loadPage(true);
+  };
+
+  const handleBulkImport = async () => {
+    if (!actor.canEditContent || !subjectId || !bulkJson.trim()) return;
+    try {
+      const parsed = JSON.parse(bulkJson.trim());
+      if (!Array.isArray(parsed)) {
+        setFeedback(t('JSON Array ফরম্যাট আবশ্যক।', 'Please enter a valid JSON array.'));
+        return;
+      }
+      if (mode === 'cq') {
+        const rows = parsed
+          .slice(0, 150)
+          .filter((r) => r.stem && r.partKa && r.partKha && r.partGa && r.partGha)
+          .map((r) => ({
+            stem: String(r.stem),
+            partKa: String(r.partKa),
+            partKha: String(r.partKha),
+            partGa: String(r.partGa),
+            partGha: String(r.partGha),
+            modelAnswerKa: String(r.modelAnswerKa || ''),
+            modelAnswerKha: String(r.modelAnswerKha || ''),
+            modelAnswerGa: String(r.modelAnswerGa || ''),
+            modelAnswerGha: String(r.modelAnswerGha || ''),
+            markingGuideline: String(r.markingGuideline || 'ক=১, খ=২, গ=৩, ঘ=৪'),
+            writingGuidelines: r.writingGuidelines ? String(r.writingGuidelines) : undefined,
+            subjectId: r.subjectId || subjectId,
+            chapterId: r.chapterId || chapterId,
+            classId: r.classId || 'class-10',
+            source: String(r.source || 'Bulk CQ Import'),
+            verificationStatus: (r.verificationStatus || 'verified') as VerificationStatus,
+          }));
+        const count = await bulkImportCqQuestions(rows, actor);
+        setFeedback(t(`${count}টি CQ ইম্পোর্ট হয়েছে।`, `Bulk imported ${count} CQs.`));
+      } else {
+        const rows = parsed
+          .slice(0, 200)
+          .filter((r) => r.content && r.board && r.year)
+          .map((r) => ({
+            board: r.board as EducationBoard,
+            year: Number(r.year),
+            classId: r.classId || 'class-10',
+            groupId: (r.groupId || groupId) as HscGroupId,
+            subjectId: r.subjectId || subjectId,
+            chapterId: r.chapterId || chapterId || '',
+            questionType: (r.questionType || 'cq') as 'mcq' | 'cq',
+            content: String(r.content),
+            source: String(r.source || `${r.board} Board ${r.year}`),
+            sourceCategory: 'board' as QuestionSourceBucket,
+            verificationStatus: (r.verificationStatus || 'verified') as VerificationStatus,
+            isPublished: r.isPublished !== false,
+          }));
+        const count = await bulkImportBoardQuestions(rows, actor);
+        setFeedback(t(`${count}টি বোর্ড প্রশ্ন ইম্পোর্ট হয়েছে।`, `Bulk imported ${count} board questions.`));
+      }
+      setBulkJson('');
+      void loadPage(true);
+    } catch {
+      setFeedback(t('সঠিক JSON ফরম্যাট নয়।', 'Invalid JSON format.'));
+    }
   };
 
   return (
     <div className="space-y-6">
       {actor.canEditContent && (
-        <form onSubmit={handleSave} className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">
-          <h2 className="font-display text-base font-semibold">
-            {mode === 'cq' ? t('নতুন CQ যোগ করুন', 'Add Creative Question') : t('নতুন বোর্ড প্রশ্ন যোগ করুন', 'Add Board Question')}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
-              {subjects.map((s) => <option key={s.id} value={s.id}>{s.nameBn}</option>)}
-            </select>
-            <select value={chapterId} onChange={(e) => setChapterId(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
-              {chapters.map((c) => <option key={c.id} value={c.id}>{c.titleBn}</option>)}
-            </select>
-          </div>
+        <>
+          <form onSubmit={handleSave} className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">
+            <h2 className="font-display text-base font-semibold">
+              {mode === 'cq'
+                ? editId ? t('CQ সম্পাদনা', 'Edit Creative Question') : t('নতুন CQ যোগ করুন', 'Add Creative Question')
+                : editId ? t('বোর্ড প্রশ্ন সম্পাদনা', 'Edit Board Question') : t('নতুন বোর্ড প্রশ্ন যোগ করুন', 'Add Board Question')}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+                {subjects.map((s) => <option key={s.id} value={s.id}>{s.nameBn}</option>)}
+              </select>
+              <select value={chapterId} onChange={(e) => setChapterId(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+                {chapters.filter((c) => !subjectId || c.subjectId === subjectId).map((c) => <option key={c.id} value={c.id}>{c.titleBn}</option>)}
+              </select>
+              <select value={verificationStatus} onChange={(e) => setVerificationStatus(e.target.value as VerificationStatus)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+                <option value="verified">Verified</option>
+                <option value="pending">Pending</option>
+                <option value="draft">Draft</option>
+              </select>
+            </div>
 
-          {mode === 'cq' ? (
-            <>
-              <textarea rows={2} placeholder={t('উদ্দীপক (Stem)', 'Stem')} value={stem} onChange={(e) => setStem(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input type="text" placeholder="ক" value={partKa} onChange={(e) => setPartKa(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
-                <input type="text" placeholder="খ" value={partKha} onChange={(e) => setPartKha(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
-                <input type="text" placeholder="গ" value={partGa} onChange={(e) => setPartGa(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
-                <input type="text" placeholder="ঘ" value={partGha} onChange={(e) => setPartGha(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
-              </div>
-              <input type="text" placeholder={t('নমুনা উত্তর (গ)', 'Model Answer (Ga)')} value={modelGa} onChange={(e) => setModelGa(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
-              <input type="text" placeholder={t('মানবণ্টন নির্দেশিকা', 'Marking Guideline')} value={guideline} onChange={(e) => setGuideline(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
-            </>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <select value={board} onChange={(e) => setBoard(e.target.value as EducationBoard)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
-                  {(['Dhaka', 'Rajshahi', 'Cumilla', 'Jashore', 'Chattogram', 'Barishal', 'Sylhet', 'Dinajpur', 'Mymensingh', 'Madrasah', 'Technical'] as EducationBoard[]).map((b) => (
-                    <option key={b} value={b}>{b}</option>
-                  ))}
-                </select>
-                <input type="number" min={2010} max={2030} value={year} onChange={(e) => setYear(Number(e.target.value))} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-mono" />
-                <select value={groupId} onChange={(e) => setGroupId(e.target.value as HscGroupId)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
-                  <option value="general">General (Class 6–8)</option>
-                  <option value="science">Science</option>
-                  <option value="humanities">Humanities</option>
-                  <option value="business-studies">Business Studies</option>
-                </select>
-                <select value={bqType} onChange={(e) => setBqType(e.target.value as 'mcq' | 'cq')} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
-                  <option value="cq">CQ</option>
-                  <option value="mcq">MCQ</option>
-                </select>
-              </div>
-              <textarea rows={3} placeholder={t('প্রশ্নের বিবরণ', 'Board question content')} value={bqContent} onChange={(e) => setBqContent(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
-            </>
-          )}
+            {mode === 'cq' ? (
+              <>
+                <textarea rows={2} placeholder={t('উদ্দীপক (Stem)', 'Stem')} value={stem} onChange={(e) => setStem(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input type="text" placeholder="ক" value={partKa} onChange={(e) => setPartKa(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                  <input type="text" placeholder="খ" value={partKha} onChange={(e) => setPartKha(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                  <input type="text" placeholder="গ" value={partGa} onChange={(e) => setPartGa(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                  <input type="text" placeholder="ঘ" value={partGha} onChange={(e) => setPartGha(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                </div>
+                <input type="text" placeholder={t('নমুনা উত্তর (গ)', 'Model Answer (Ga)')} value={modelGa} onChange={(e) => setModelGa(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input type="text" placeholder={t('মানবণ্টন নির্দেশিকা', 'Marking Guideline')} value={guideline} onChange={(e) => setGuideline(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                  <input type="text" placeholder={t('উত্তর লেখার নির্দেশনা', 'Writing Guidelines')} value={writingGuidelines} onChange={(e) => setWritingGuidelines(e.target.value)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <select value={board} onChange={(e) => setBoard(e.target.value as EducationBoard)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+                    {(['Dhaka', 'Rajshahi', 'Cumilla', 'Jashore', 'Chattogram', 'Barishal', 'Sylhet', 'Dinajpur', 'Mymensingh', 'Madrasah', 'Technical'] as EducationBoard[]).map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                  <input type="number" min={2010} max={2030} value={year} onChange={(e) => setYear(Number(e.target.value))} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-mono" />
+                  <select value={groupId} onChange={(e) => setGroupId(e.target.value as HscGroupId)} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+                    <option value="general">General (Class 6–8)</option>
+                    <option value="science">Science</option>
+                    <option value="humanities">Humanities</option>
+                    <option value="business-studies">Business Studies</option>
+                  </select>
+                  <select value={bqType} onChange={(e) => setBqType(e.target.value as 'mcq' | 'cq')} className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm">
+                    <option value="cq">CQ</option>
+                    <option value="mcq">MCQ</option>
+                  </select>
+                </div>
+                <textarea rows={3} placeholder={t('প্রশ্নের বিবরণ', 'Board question content')} value={bqContent} onChange={(e) => setBqContent(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+                <input type="text" placeholder={t('প্রশ্নের উৎস (যেমন Dhaka Board SSC 2024)', 'Source citation (e.g. Dhaka Board SSC 2024)')} value={source} onChange={(e) => setSource(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm" />
+              </>
+            )}
 
-          <div className="flex items-center justify-between">
-            <label className="inline-flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} />
-              <span>{t('প্রকাশিত', 'Published')}</span>
-            </label>
-            <button type="submit" className="px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold">
-              {t('সংরক্ষণ করুন', 'Save')}
+            <div className="flex items-center justify-between">
+              <label className="inline-flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} />
+                <span>{t('প্রকাশিত', 'Published')}</span>
+              </label>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold">
+                {t('সংরক্ষণ করুন', 'Save')}
+              </button>
+            </div>
+            {feedback && <p className="text-xs text-[#203A32] dark:text-[#D8B878]">{feedback}</p>}
+          </form>
+
+          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">
+            <h3 className="font-display text-sm font-semibold">
+              {mode === 'cq' ? t('বাল্ক CQ JSON ইম্পোর্ট', 'Bulk CQ JSON Import') : t('বাল্ক বোর্ড প্রশ্ন JSON ইম্পোর্ট', 'Bulk Board Question JSON Import')}
+            </h3>
+            <textarea
+              rows={3}
+              value={bulkJson}
+              onChange={(e) => setBulkJson(e.target.value)}
+              placeholder={mode === 'cq' ? '[{"stem":"...","partKa":"...","partKha":"...","partGa":"...","partGha":"..."}]' : '[{"board":"Dhaka","year":2024,"questionType":"cq","content":"...","source":"Dhaka Board SSC 2024"}]'}
+              className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-xs font-mono"
+            />
+            <button
+              type="button"
+              onClick={handleBulkImport}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{t('JSON ইম্পোর্ট করুন', 'Import JSON Batch')}</span>
             </button>
           </div>
-          {feedback && <p className="text-xs text-[#203A32] dark:text-[#D8B878]">{feedback}</p>}
-        </form>
+        </>
       )}
 
-      <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] divide-y divide-[#202824]/10 dark:divide-white/10">
-        {mode === 'cq'
-          ? cqs.map((q) => (
-              <div key={q.id} className="p-4 text-sm space-y-1">
-                <p className="font-medium line-clamp-2">{q.stem}</p>
-                <p className="text-xs text-[#202824]/60 dark:text-[#F2EFE9]/60">
-                  {q.subjectId} · {q.isPublished ? 'Published' : 'Draft'}
-                </p>
-              </div>
-            ))
-          : bqs.map((b) => (
-              <div key={b.id} className="p-4 text-sm space-y-1">
-                <p className="text-xs text-[#315B4D] dark:text-[#D8B878]">{b.board} {b.year} · {b.questionType.toUpperCase()}</p>
-                <p className="line-clamp-2">{b.content}</p>
-              </div>
+      <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] overflow-hidden">
+        <div className="p-4 border-b border-[#202824]/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold">
+            {mode === 'cq'
+              ? t(`সংরক্ষিত CQ (${cqs.length}টি লোড হয়েছে)`, `Firestore CQs (${cqs.length} loaded)`)
+              : t(`সংরক্ষিত বোর্ড প্রশ্ন (${bqs.length}টি লোড হয়েছে)`, `Firestore Board Questions (${bqs.length} loaded)`)}
+          </span>
+          <select
+            value={filterSubjectId}
+            onChange={(e) => {
+              const nextSub = e.target.value;
+              setFilterSubjectId(nextSub);
+              void loadPage(true, nextSub);
+            }}
+            className="px-2.5 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-xs"
+          >
+            <option value="">{t('সকল বিষয়', 'All Subjects')}</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>{s.nameBn}</option>
             ))}
+          </select>
+        </div>
+
+        <div className="divide-y divide-[#202824]/10 dark:divide-white/10">
+          {mode === 'cq'
+            ? cqs.map((q) => (
+                <div key={q.id} className="p-4 flex items-start justify-between gap-4 text-sm">
+                  <div className="space-y-1">
+                    <p className="font-medium line-clamp-2">{q.stem}</p>
+                    <p className="text-xs text-[#202824]/60 dark:text-[#F2EFE9]/60">
+                      {q.subjectId} · {q.verificationStatus} · {q.isPublished ? 'Published' : 'Draft'}
+                    </p>
+                  </div>
+                  {actor.canEditContent && (
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditId(q.id);
+                          setSubjectId(q.subjectId);
+                          setChapterId(q.chapterId);
+                          setStem(q.stem);
+                          setPartKa(q.partKa);
+                          setPartKha(q.partKha);
+                          setPartGa(q.partGa);
+                          setPartGha(q.partGha);
+                          setModelGa(q.modelAnswerGa);
+                          setGuideline(q.markingGuideline);
+                          setWritingGuidelines(q.writingGuidelines || '');
+                          setSource(q.source);
+                          setVerificationStatus(q.verificationStatus);
+                          setIsPublished(q.isPublished);
+                        }}
+                        className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                      >
+                        {t('সম্পাদনা', 'Edit')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteCqQuestion(q.id, actor);
+                          void loadPage(true);
+                        }}
+                        className="text-red-700 dark:text-red-400"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))
+            : bqs.map((b) => (
+                <div key={b.id} className="p-4 flex items-start justify-between gap-4 text-sm">
+                  <div className="space-y-1">
+                    <p className="text-xs text-[#315B4D] dark:text-[#D8B878]">
+                      {b.board} {b.year} · {b.questionType.toUpperCase()} · {b.verificationStatus}
+                    </p>
+                    <p className="line-clamp-2">{b.content}</p>
+                  </div>
+                  {actor.canEditContent && (
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditId(b.id);
+                          setBoard(b.board);
+                          setYear(b.year);
+                          setGroupId(b.groupId);
+                          setSubjectId(b.subjectId);
+                          setChapterId(b.chapterId || '');
+                          setBqType(b.questionType);
+                          setBqContent(b.content);
+                          setSource(b.source);
+                          setVerificationStatus(b.verificationStatus);
+                          setIsPublished(b.isPublished !== false);
+                        }}
+                        className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                      >
+                        {t('সম্পাদনা', 'Edit')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteBoardQuestion(b.id, actor);
+                          void loadPage(true);
+                        }}
+                        className="text-red-700 dark:text-red-400"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+        </div>
+
+        {hasMore && (
+          <div className="p-4 border-t border-[#202824]/10 dark:border-white/10 text-center">
+            <button
+              type="button"
+              disabled={loadingPage}
+              onClick={() => void loadPage(false)}
+              className="px-4 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold disabled:opacity-50"
+            >
+              {loadingPage ? t('লোড হচ্ছে...', 'Loading...') : t('আরও প্রশ্ন লোড করুন', 'Load Next Page')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

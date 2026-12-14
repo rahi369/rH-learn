@@ -9,11 +9,13 @@ import {
   Eye,
   Flag,
   History,
+  Lightbulb,
   ListOrdered,
   Minus,
   Plus,
   RotateCcw,
   Search,
+  ShieldCheck,
   Shuffle,
   Sparkles,
   Trophy,
@@ -53,9 +55,27 @@ import {
   matchesStudentClassAndGroup,
   QuestionSourceCategory,
 } from '../../services/studyExtrasService';
-import { Chapter, DifficultyLevel, HscGroupId, LeaderboardProfile, McqQuestion, Subject } from '../../types';
+import {
+  Chapter,
+  DifficultyLevel,
+  HscGroupId,
+  LeaderboardProfile,
+  McqQuestion,
+  QuestionTypeTag,
+  Subject,
+} from '../../types';
 
 const RECENT_MCQ_KEY = 'rh_recent_mcqs';
+const SEEN_MCQ_PREFIX = 'rh_seen_mcqs_';
+
+function fisherYatesShuffle<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 export function McqPracticePage() {
   const { t, lang } = useLanguage();
@@ -72,8 +92,11 @@ export function McqPracticePage() {
   const [classFilter, setClassFilter] = useState<string>('all');
   const [groupFilter, setGroupFilter] = useState<HscGroupId | 'all'>('all');
   const [showAllYears, setShowAllYears] = useState(false);
+  const initialSourceParam = searchParams.get('source') as QuestionSourceCategory | null;
   const [sourceFilter, setSourceFilter] = useState<QuestionSourceCategory>(
-    searchParams.get('board') || searchParams.get('year') ? 'board' : 'all'
+    searchParams.get('board') || searchParams.get('year')
+      ? 'board'
+      : initialSourceParam || 'all'
   );
   const [boardFilter, setBoardFilter] = useState<string>(searchParams.get('board') || 'all');
   const [yearFilter, setYearFilter] = useState<string>(searchParams.get('year') || 'all');
@@ -84,6 +107,11 @@ export function McqPracticePage() {
     searchParams.get('chapter') || 'all'
   );
   const [difficulty, setDifficulty] = useState<DifficultyLevel | 'all'>('all');
+  const [questionTypeTagFilter, setQuestionTypeTagFilter] = useState<QuestionTypeTag | 'all'>(
+    (searchParams.get('typeTag') as QuestionTypeTag) || 'all'
+  );
+  const [showFormulaHint, setShowFormulaHint] = useState(false);
+  const [showWrongReasons, setShowWrongReasons] = useState(true);
   const [sessionLimit, setSessionLimit] = useState<number>(25);
   const [useAllMatched, setUseAllMatched] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -101,11 +129,19 @@ export function McqPracticePage() {
       return [];
     }
   });
+  const [seenMcqIds, setSeenMcqIds] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(`${SEEN_MCQ_PREFIX}${firebaseUser?.uid || 'guest'}`);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const initialModeParam = searchParams.get('mode');
   const [mode, setMode] = useState<'sequential' | 'random' | 'wrong_review'>(
     initialModeParam === 'wrong_review' || initialModeParam === 'random'
       ? initialModeParam
-      : 'sequential'
+      : 'random'
   );
 
   const [sessionQuestions, setSessionQuestions] = useState<McqQuestion[]>([]);
@@ -277,11 +313,30 @@ export function McqPracticePage() {
     }
   }, [profile, selectedSubject, visibleSubjects.length, visibleSubjectIdSet]);
 
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(`${SEEN_MCQ_PREFIX}${firebaseUser?.uid || 'guest'}`);
+      setSeenMcqIds(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      setSeenMcqIds([]);
+    }
+  }, [firebaseUser?.uid]);
+
   const recordRecentMcq = (questionId: string) => {
     setRecentMcqIds((prev) => {
       const next = [questionId, ...prev.filter((id) => id !== questionId)].slice(0, 8);
       try {
         window.localStorage.setItem(RECENT_MCQ_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+    setSeenMcqIds((prev) => {
+      if (prev.includes(questionId)) return prev;
+      const next = [questionId, ...prev].slice(0, 1500);
+      try {
+        window.localStorage.setItem(`${SEEN_MCQ_PREFIX}${firebaseUser?.uid || 'guest'}`, JSON.stringify(next));
       } catch {
         // Ignore storage quota errors
       }
@@ -298,7 +353,12 @@ export function McqPracticePage() {
     if (selectedSubject !== 'all' && q.subjectId !== selectedSubject) return false;
     if (selectedChapter !== 'all' && q.chapterId !== selectedChapter) return false;
     if (difficulty !== 'all' && q.difficulty !== difficulty) return false;
-    if (sourceFilter !== 'all' && classifyQuestionSource(q.source) !== sourceFilter) return false;
+    if (questionTypeTagFilter !== 'all' && q.questionTypeTag !== questionTypeTagFilter) return false;
+    if (sourceFilter !== 'all') {
+      const cat = classifyQuestionSource(q.source, q.sourceCategory);
+      if (cat !== sourceFilter) return false;
+      if (sourceFilter === 'board' && q.verificationStatus !== 'verified') return false;
+    }
     if (boardFilter !== 'all' || yearFilter !== 'all') {
       const parsed = parseBoardAndYearFromSource(q.source);
       if (boardFilter !== 'all' && parsed.board !== boardFilter) return false;
@@ -324,6 +384,7 @@ export function McqPracticePage() {
     selectedSubject,
     selectedChapter,
     difficulty,
+    questionTypeTagFilter,
     searchQuery,
   ]);
 
@@ -529,7 +590,10 @@ export function McqPracticePage() {
       const wrongSet = new Set(wrongIdsFromHistory);
       pool = pool.filter((q) => wrongSet.has(q.id));
     } else if (effectiveMode === 'random') {
-      pool = [...pool].sort(() => Math.random() - 0.5);
+      const seenSet = new Set(seenMcqIds);
+      const unseen = pool.filter((q) => !seenSet.has(q.id));
+      const seen = pool.filter((q) => seenSet.has(q.id));
+      pool = [...fisherYatesShuffle(unseen), ...fisherYatesShuffle(seen)];
     }
 
     if (!overrideList && !useAllMatched && pool.length > 0) {
@@ -540,6 +604,7 @@ export function McqPracticePage() {
     setSessionQuestions(pool);
     setCurrentIndex(0);
     setAnswers({});
+    setShowFormulaHint(false);
     setSessionFinished(false);
     setSessionReward(null);
     setSaveFeedback(null);
@@ -550,6 +615,19 @@ export function McqPracticePage() {
   const currentQuestion = sessionQuestions[currentIndex];
   const selectedOption = currentQuestion ? answers[currentQuestion.id] : undefined;
   const hasAnsweredCurrent = selectedOption !== undefined;
+
+  const liveStats = useMemo(() => {
+    let right = 0;
+    let wrong = 0;
+    for (const q of sessionQuestions) {
+      const chosen = answers[q.id];
+      if (chosen !== undefined) {
+        if (chosen === q.correctIndex) right += 1;
+        else wrong += 1;
+      }
+    }
+    return { right, wrong, answered: right + wrong };
+  }, [sessionQuestions, answers]);
 
   const handleSelectOption = (optIndex: number) => {
     if (!currentQuestion || hasAnsweredCurrent) return;
@@ -594,11 +672,14 @@ export function McqPracticePage() {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  const sourceLabel = (src: string) => {
-    const cat = classifyQuestionSource(src);
-    if (cat === 'textbook') return t('অনুশীলনী', 'Textbook');
+  const sourceLabel = (q: McqQuestion) => {
+    const cat = classifyQuestionSource(q.source, q.sourceCategory);
+    if (cat === 'practice') return t('অনুশীলনী ব্যাংক', 'Practice Bank');
+    if (cat === 'textbook') return t('পাঠ্যবই', 'Textbook');
     if (cat === 'college') return t('কলেজ টেস্ট', 'College Test');
-    return t('বোর্ড প্রশ্ন', 'Board');
+    return q.verificationStatus === 'verified'
+      ? t('যাচাইকৃত বোর্ড', 'Verified Board')
+      : t('বোর্ড প্রশ্ন', 'Board');
   };
 
   return (
@@ -618,8 +699,9 @@ export function McqPracticePage() {
               {(
                 [
                   { id: 'all', label: t('সব উৎস', 'All Sources') },
-                  { id: 'textbook', label: t('পাঠ্যবই অনুশীলনী', 'Textbook Exercise') },
-                  { id: 'board', label: t('বোর্ড প্রশ্ন', 'Board Archive') },
+                  { id: 'practice', label: t('প্র্যাকটিস ব্যাংক', 'Practice Bank') },
+                  { id: 'board', label: t('যাচাইকৃত বোর্ড', 'Verified Board') },
+                  { id: 'textbook', label: t('পাঠ্যবই অনুশীলনী', 'Textbook') },
                   { id: 'college', label: t('কলেজ টেস্ট', 'College Test') },
                 ] as const
               ).map((tab) => (
@@ -788,6 +870,20 @@ export function McqPracticePage() {
             </select>
 
             <select
+              value={questionTypeTagFilter}
+              onChange={(e) => setQuestionTypeTagFilter(e.target.value as QuestionTypeTag | 'all')}
+              aria-label={t('প্রশ্নের ধরন', 'Question Type')}
+              className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+            >
+              <option value="all">{t('সব ধরন (Type)', 'All Question Types')}</option>
+              <option value="conceptual">{t('ধারণাগত (Conceptual)', 'Conceptual')}</option>
+              <option value="application">{t('প্রয়োগমূলক (Application)', 'Application-based')}</option>
+              <option value="analytical">{t('বিশ্লেষণমূলক (Analytical)', 'Analytical')}</option>
+              <option value="board_standard">{t('বোর্ড মানসম্মত (Board Std)', 'Board Standard')}</option>
+              <option value="exam_oriented">{t('পরীক্ষামুখী (Exam-Oriented)', 'Exam-Oriented')}</option>
+            </select>
+
+            <select
               value={boardFilter}
               onChange={(e) => {
                 setBoardFilter(e.target.value);
@@ -844,7 +940,7 @@ export function McqPracticePage() {
                 }`}
               >
                 <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('এলোমেলো', 'Random')}</span>
+                <span>{t('এলোমেলো (নতুন)', 'Unseen Shuffle')}</span>
               </button>
               <button
                 type="button"
@@ -992,6 +1088,16 @@ export function McqPracticePage() {
               <button
                 type="button"
                 disabled={loading || filteredQuestionsPool.length === 0}
+                onClick={() => startSession(undefined, 'random')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 text-[#203A32] dark:text-[#D8B878] text-xs font-semibold min-h-[40px] disabled:opacity-50 whitespace-nowrap"
+              >
+                <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t('নতুন সেট শাফল করুন', 'New Unseen Set')}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={loading || filteredQuestionsPool.length === 0}
                 onClick={() => startSession()}
                 className="px-4 py-2.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-sm font-semibold min-h-[40px] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
@@ -1078,7 +1184,8 @@ export function McqPracticePage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#315B4D] dark:text-[#D8B878]">
                       <span className="font-mono">
-                        #{idx + 1} · {sourceLabel(q.source)} · {q.difficulty} · {q.source}
+                        #{idx + 1} · {sourceLabel(q)} · {q.difficulty}
+                        {q.questionTypeTag ? ` · ${q.questionTypeTag}` : ''} · {q.source}
                       </span>
                       <div className="flex items-center gap-3">
                         <button
@@ -1293,18 +1400,55 @@ export function McqPracticePage() {
           </div>
         ) : currentQuestion ? (
           <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#202824]/10 dark:border-white/10 pb-3">
-              <div className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65 font-mono tabular-nums">
-                {t(`প্রশ্ন ${currentIndex + 1} / ${sessionQuestions.length}`, `Question ${currentIndex + 1} of ${sessionQuestions.length}`)} ·{' '}
-                {sourceLabel(currentQuestion.source)} · {currentQuestion.difficulty} · {currentQuestion.source}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202824]/10 dark:border-white/10 pb-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70 font-mono tabular-nums">
+                <span>
+                  {t(`প্রশ্ন ${currentIndex + 1} / ${sessionQuestions.length}`, `Question ${currentIndex + 1} of ${sessionQuestions.length}`)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-[#315B4D] dark:text-[#D8B878]">
+                  {currentQuestion.verificationStatus === 'verified' && <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />}
+                  {sourceLabel(currentQuestion)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{currentQuestion.difficulty}</span>
+                {currentQuestion.questionTypeTag && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#F7F5F0] dark:bg-[#101714] text-[10px]">
+                      {currentQuestion.questionTypeTag}
+                    </span>
+                  </>
+                )}
               </div>
-              <div className="flex items-center gap-2">
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Live Right / Wrong Score HUD */}
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#202824]/10 dark:border-white/10 font-mono text-xs tabular-nums">
+                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                    ✓ {liveStats.right}
+                  </span>
+                  <span className="opacity-30">|</span>
+                  <span className="text-red-700 dark:text-red-400 font-bold">
+                    ✗ {liveStats.wrong}
+                  </span>
+                </div>
+
                 {timedMode && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] font-mono text-xs font-semibold tabular-nums text-[#203A32] dark:text-[#D8B878]">
                     <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                     {formatTimer(secondsLeft)}
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={() => startSession(undefined, 'random')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-medium hover:border-[#203A32]/40"
+                  title={t('নতুন প্রশ্ন সেট আনুন', 'Reshuffle new unseen set')}
+                >
+                  <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('নতুন সেট', 'New Set')}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setReportTarget(currentQuestion)}
@@ -1333,9 +1477,32 @@ export function McqPracticePage() {
               </div>
             </div>
 
-            <h2 className="font-display text-base sm:text-lg font-semibold leading-relaxed">
-              {currentQuestion.questionText}
-            </h2>
+            <div className="space-y-2">
+              <h2 className="font-display text-base sm:text-lg font-semibold leading-relaxed">
+                {currentQuestion.questionText}
+              </h2>
+              <p className="text-[11px] font-mono text-[#202824]/55 dark:text-[#F2EFE9]/55">
+                {t('উৎস', 'Source')}: {currentQuestion.source}
+              </p>
+            </div>
+
+            {currentQuestion.formulaHint && !hasAnsweredCurrent && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowFormulaHint((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#315B4D] dark:text-[#D8B878] hover:underline"
+                >
+                  <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{showFormulaHint ? t('সূত্র ইঙ্গিত লুকান', 'Hide Formula Hint') : t('সূত্র ইঙ্গিত দেখুন', 'Show Formula / Rule Hint')}</span>
+                </button>
+                {showFormulaHint && (
+                  <div className="mt-2 p-3 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#203A32]/15 dark:border-[#D8B878]/25 text-xs">
+                    <FormattedMathText text={currentQuestion.formulaHint} />
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-2.5">
               {currentQuestion.options.map((opt, idx) => {
@@ -1385,14 +1552,63 @@ export function McqPracticePage() {
             </div>
 
             {hasAnsweredCurrent && (
-              <div className="rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0] dark:bg-[#101714] p-4 space-y-2.5">
-                <p className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
-                  {t('ব্যাখ্যা', 'Explanation')}
-                </p>
-                <FormattedMathText
-                  text={currentQuestion.explanation || t('ব্যাখ্যা সংযুক্ত করা হয়নি।', 'No explanation provided.')}
-                  enableSpeech
-                />
+              <div className="rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0] dark:bg-[#101714] p-4 space-y-3">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
+                    {t('বিস্তারিত ব্যাখ্যা ও সমাধান', 'Detailed Explanation & Solution')}
+                  </p>
+                  <FormattedMathText
+                    text={currentQuestion.explanation || t('ব্যাখ্যা সংযুক্ত করা হয়নি।', 'No explanation provided.')}
+                    enableSpeech
+                  />
+                </div>
+
+                {currentQuestion.formulaHint && (
+                  <div className="p-2.5 rounded-md bg-[#FFFFFF] dark:bg-[#17211D] border border-[#203A32]/15 dark:border-[#D8B878]/25 text-xs">
+                    <span className="font-semibold text-[#315B4D] dark:text-[#D8B878] mr-1.5">
+                      {t('প্রয়োজনীয় সূত্র / নিয়ম:', 'Formula / Key Rule:')}
+                    </span>
+                    <span>{currentQuestion.formulaHint}</span>
+                  </div>
+                )}
+
+                {currentQuestion.wrongOptionReasons && currentQuestion.wrongOptionReasons.length > 0 && (
+                  <div className="space-y-1.5 pt-1 border-t border-[#202824]/10 dark:border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setShowWrongReasons((v) => !v)}
+                      className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                    >
+                      {showWrongReasons
+                        ? t('অন্য অপশন কেন ভুল — লুকান', 'Hide Why Other Options Are Wrong')
+                        : t('অন্য অপশন কেন ভুল — দেখুন', 'Show Why Other Options Are Wrong')}
+                    </button>
+                    {showWrongReasons && (
+                      <ul className="space-y-1 text-xs text-[#202824]/80 dark:text-[#F2EFE9]/80">
+                        {currentQuestion.wrongOptionReasons.map((reason, oIdx) => {
+                          if (!reason) return null;
+                          const isCorr = oIdx === currentQuestion.correctIndex;
+                          return (
+                            <li
+                              key={oIdx}
+                              className={`px-2.5 py-1.5 rounded ${
+                                isCorr
+                                  ? 'bg-emerald-700/10 text-emerald-900 dark:text-emerald-200 font-medium'
+                                  : 'bg-[#FFFFFF]/70 dark:bg-[#17211D]/70'
+                              }`}
+                            >
+                              <span className="font-mono font-semibold mr-1.5">
+                                {['ক.', 'খ.', 'গ.', 'ঘ.'][oIdx]}
+                              </span>
+                              {reason}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={() =>
@@ -1405,7 +1621,7 @@ export function McqPracticePage() {
                           ? currentQuestion.options[selectedOption]
                           : undefined,
                       subject:
-                        subjects.find((s) => s.id === currentQuestion.subjectId)?.nameEn || 'HSC',
+                        subjects.find((s) => s.id === currentQuestion.subjectId)?.nameEn || 'NCTB',
                       contextType: 'mcq',
                     })
                   }
@@ -1421,7 +1637,10 @@ export function McqPracticePage() {
               <button
                 type="button"
                 disabled={currentIndex === 0}
-                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                onClick={() => {
+                  setShowFormulaHint(false);
+                  setCurrentIndex((i) => Math.max(0, i - 1));
+                }}
                 className="px-4 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 text-sm font-medium disabled:opacity-40 min-h-[40px]"
               >
                 {t('পূর্ববর্তী', 'Previous')}
@@ -1429,7 +1648,10 @@ export function McqPracticePage() {
               {currentIndex < sessionQuestions.length - 1 ? (
                 <button
                   type="button"
-                  onClick={() => setCurrentIndex((i) => i + 1)}
+                  onClick={() => {
+                    setShowFormulaHint(false);
+                    setCurrentIndex((i) => i + 1);
+                  }}
                   className="px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-sm font-semibold min-h-[40px]"
                 >
                   {t('পরবর্তী প্রশ্ন', 'Next Question')}

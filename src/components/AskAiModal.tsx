@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Sparkles, X, Loader2, ArrowRight, RotateCcw } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useModalOverlayLock } from '../hooks/useModalOverlayLock';
 import { streamAiSse } from '../services/aiClient';
 import { FormattedMathText } from './FormattedMathText';
 
@@ -68,16 +70,26 @@ export function AskAiModal({ payload, onClose }: AskAiModalProps) {
     };
   }, [payload, lang, t, retryToken]);
 
-  if (!payload) return null;
+  useModalOverlayLock(Boolean(payload), onClose, { lockRoot: true });
 
-  return (
+  if (!payload || typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="ask-ai-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onTouchMove={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-[#0B1410]/60 backdrop-blur-[3px] touch-none overscroll-none"
     >
-      <div className="w-full max-w-xl rounded-xl border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl rounded-2xl border border-[#1B3B31]/15 dark:border-[#D8B878]/20 bg-[#FFFFFF] dark:bg-[#131F1B] shadow-2xl overflow-hidden flex flex-col max-h-[85vh] touch-auto"
+      >
         <div className="px-5 py-4 border-b border-[#202824]/10 dark:border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
@@ -151,6 +163,7 @@ export function AskAiModal({ payload, onClose }: AskAiModalProps) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

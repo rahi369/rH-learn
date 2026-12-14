@@ -86,6 +86,27 @@
       },
       "required": ["id", "classId", "groupIds", "code", "nameBn", "nameEn", "isCompulsory", "isOptional", "isPublished", "createdAt", "updatedAt"]
     },
+    "Book": {
+      "title": "Book",
+      "description": "NCTB textbook / paper associated with a curriculum subject.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupIds": { "type": "array" },
+        "paper": { "type": "string", "enum": ["1st Paper", "2nd Paper", "Single"] },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "titleBn": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "publisher": { "type": "string", "maxLength": 120 },
+        "order": { "type": "number" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "subjectId", "groupIds", "code", "titleBn", "titleEn", "order", "isPublished", "createdAt", "updatedAt"]
+    },
     "Chapter": {
       "title": "Chapter",
       "description": "Subject chapter ordered inside the curriculum.",
@@ -93,6 +114,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "maxLength": 64 },
         "order": { "type": "number" },
         "titleBn": { "type": "string", "minLength": 1, "maxLength": 180 },
         "titleEn": { "type": "string", "minLength": 1, "maxLength": 180 },
@@ -106,31 +128,39 @@
     },
     "Topic": {
       "title": "Topic",
-      "description": "Granular topic under a chapter.",
+      "description": "Granular unit or topic under a chapter.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "chapterId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "maxLength": 64 },
+        "unitLabel": { "type": "string", "maxLength": 64 },
         "order": { "type": "number" },
         "titleBn": { "type": "string", "minLength": 1, "maxLength": 180 },
         "titleEn": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "isPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "subjectId", "chapterId", "order", "titleBn", "titleEn", "createdAt", "updatedAt"]
+      "required": ["id", "subjectId", "chapterId", "order", "titleBn", "titleEn", "isPublished", "createdAt", "updatedAt"]
     },
     "McqQuestion": {
       "title": "McqQuestion",
-      "description": "Multiple choice practice and exam question.",
+      "description": "Multiple choice practice and exam question with wrong-option reasons and formula hints.",
       "type": "object",
       "properties": {
         "questionText": { "type": "string", "minLength": 3, "maxLength": 1500 },
         "options": { "type": "array" },
         "correctIndex": { "type": "number" },
         "explanation": { "type": "string", "maxLength": 2000 },
+        "wrongOptionReasons": { "type": "array" },
+        "formulaHint": { "type": "string", "maxLength": 1000 },
+        "questionTypeTag": { "type": "string", "enum": ["conceptual", "application", "analytical", "board_standard", "exam_oriented"] },
+        "sourceCategory": { "type": "string", "enum": ["board", "textbook", "practice", "college"] },
         "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "chapterId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "maxLength": 64 },
         "topicId": { "type": "string", "maxLength": 64 },
         "classId": { "type": "string", "maxLength": 64 },
         "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
@@ -144,7 +174,7 @@
     },
     "CqQuestion": {
       "title": "CqQuestion",
-      "description": "Creative Question (Ka, Kha, Ga, Gha) with model answers and marking guidelines.",
+      "description": "Creative Question (Ka, Kha, Ga, Gha) with model answers, marks breakdown, writing guidelines, and rubric.",
       "type": "object",
       "properties": {
         "stem": { "type": "string", "minLength": 5, "maxLength": 3000 },
@@ -157,8 +187,12 @@
         "modelAnswerGa": { "type": "string", "maxLength": 3000 },
         "modelAnswerGha": { "type": "string", "maxLength": 3500 },
         "markingGuideline": { "type": "string", "maxLength": 2000 },
+        "marksBreakdown": { "type": "array" },
+        "writingGuidelines": { "type": "string", "maxLength": 2000 },
+        "rubricCriteria": { "type": "array" },
         "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "chapterId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "maxLength": 64 },
         "classId": { "type": "string", "maxLength": 64 },
         "source": { "type": "string", "minLength": 1, "maxLength": 180 },
         "verificationStatus": { "type": "string", "enum": ["verified", "pending", "draft"] },
@@ -195,9 +229,11 @@
         "groupId": { "type": "string", "enum": ["general", "science", "humanities", "business-studies"] },
         "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "chapterId": { "type": "string", "maxLength": 64 },
+        "unitLabel": { "type": "string", "maxLength": 120 },
         "questionType": { "type": "string", "enum": ["mcq", "cq"] },
         "content": { "type": "string", "minLength": 5, "maxLength": 4000 },
         "source": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "sourceCategory": { "type": "string", "enum": ["board", "textbook", "practice", "college"] },
         "verificationStatus": { "type": "string", "enum": ["verified", "pending", "draft"] },
         "isPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -215,7 +251,7 @@
         "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "classId": { "type": "string", "maxLength": 64 },
         "groupId": { "type": "string", "enum": ["general", "science", "humanities", "business-studies"] },
-        "examCategory": { "type": "string", "enum": ["daily", "weekly", "monthly", "subject", "chapter", "full_syllabus", "board_prep"] },
+        "examCategory": { "type": "string", "enum": ["daily", "weekly", "monthly", "subject", "chapter", "full_syllabus", "board_prep", "unit_test", "half_yearly", "pre_test", "test_exam", "ssc_model", "revision"] },
         "questionIds": { "type": "array" },
         "durationMinutes": { "type": "number" },
         "totalMarks": { "type": "number" },
@@ -807,6 +843,52 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "eventType", "details", "severity", "createdAt"]
+    },
+    "EnglishExamBlueprint": {
+      "title": "EnglishExamBlueprint",
+      "description": "Admin-configurable SSC English Paper 1 and Paper 2 marks and exam structure.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "enum": ["class-6", "class-7", "class-8", "class-9", "class-10", "hsc-1st", "hsc-2nd"] },
+        "titleBn": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "paper1TotalMarks": { "type": "number" },
+        "paper2TotalMarks": { "type": "number" },
+        "sections": { "type": "array" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "titleBn", "titleEn", "paper1TotalMarks", "paper2TotalMarks", "sections", "updatedBy", "updatedAt"]
+    },
+    "EnglishTaskItem": {
+      "title": "EnglishTaskItem",
+      "description": "SSC English section practice & test item (Reading, Grammar, Writing).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "enum": ["class-6", "class-7", "class-8", "class-9", "class-10", "hsc-1st", "hsc-2nd"] },
+        "paper": { "type": "string", "enum": ["1st Paper", "2nd Paper"] },
+        "sectionType": {
+          "type": "string",
+          "enum": ["reading_comprehension", "seen_passage", "unseen_passage", "mcq", "short_questions", "information_transfer", "summary", "matching", "rearranging", "completing_sentences", "right_form_of_verbs", "changing_sentences", "narration", "voice", "preposition", "articles", "paragraph", "email_application", "composition"]
+        },
+        "title": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "passageText": { "type": "string", "maxLength": 8000 },
+        "prompt": { "type": "string", "minLength": 3, "maxLength": 4000 },
+        "marks": { "type": "number" },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "subQuestions": { "type": "array" },
+        "modelAnswer": { "type": "string", "maxLength": 8000 },
+        "explanation": { "type": "string", "maxLength": 4000 },
+        "grammarRule": { "type": "string", "maxLength": 2000 },
+        "writingTips": { "type": "string", "maxLength": 2000 },
+        "source": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "paper", "sectionType", "title", "prompt", "marks", "difficulty", "modelAnswer", "explanation", "source", "isPublished", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -814,8 +896,9 @@
     "/classes/{classId}": { "schema": { "$ref": "#/entities/AcademicClass" }, "description": "Class 6-12 hierarchy." },
     "/groups/{groupId}": { "schema": { "$ref": "#/entities/AcademicGroup" }, "description": "Study groups." },
     "/subjects/{subjectId}": { "schema": { "$ref": "#/entities/Subject" }, "description": "Subjects per class/group." },
+    "/books/{bookId}": { "schema": { "$ref": "#/entities/Book" }, "description": "NCTB textbooks and papers." },
     "/chapters/{chapterId}": { "schema": { "$ref": "#/entities/Chapter" }, "description": "Ordered chapters." },
-    "/topics/{topicId}": { "schema": { "$ref": "#/entities/Topic" }, "description": "Topics under chapters." },
+    "/topics/{topicId}": { "schema": { "$ref": "#/entities/Topic" }, "description": "Units and topics under chapters." },
     "/questions/{questionId}": { "schema": { "$ref": "#/entities/McqQuestion" }, "description": "MCQ bank." },
     "/cq_questions/{cqId}": { "schema": { "$ref": "#/entities/CqQuestion" }, "description": "CQ bank." },
     "/cq_drafts/{draftId}": { "schema": { "$ref": "#/entities/CqDraft" }, "description": "CQ drafts." },
@@ -852,6 +935,8 @@
     "/parent_snapshots/{studentUid}": { "schema": { "$ref": "#/entities/ParentSnapshot" }, "description": "Parent read-only progress snapshots." },
     "/attendance_logs/{logId}": { "schema": { "$ref": "#/entities/AttendanceLog" }, "description": "Daily study attendance check-ins." },
     "/user_class_progress/{docId}": { "schema": { "$ref": "#/entities/UserClassProgress" }, "description": "Per-class preserved progress." },
-    "/security_logs/{logId}": { "schema": { "$ref": "#/entities/SecurityLog" }, "description": "Anti-cheat and security logs." }
+    "/security_logs/{logId}": { "schema": { "$ref": "#/entities/SecurityLog" }, "description": "Anti-cheat and security logs." },
+    "/english_blueprints/{blueprintId}": { "schema": { "$ref": "#/entities/EnglishExamBlueprint" }, "description": "SSC English marks and question blueprint." },
+    "/english_tasks/{taskId}": { "schema": { "$ref": "#/entities/EnglishTaskItem" }, "description": "SSC English practice & exam items." }
   }
 }

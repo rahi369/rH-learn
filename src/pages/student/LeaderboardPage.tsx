@@ -14,6 +14,32 @@ import { academicYearToClassId, isJuniorClass } from '../../services/studyExtras
 import { computeStudentBadges } from '../../utils/badges';
 import { HscGroupId, LeaderboardProfile } from '../../types';
 
+interface LeagueMeta {
+  id: 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'legend';
+  bn: string;
+  en: string;
+  minXp: number;
+  nextXp: number | null;
+  badgeCls: string;
+}
+
+const LEAGUES: LeagueMeta[] = [
+  { id: 'bronze', bn: 'ব্রোঞ্জ লিগ', en: 'Bronze', minXp: 0, nextXp: 300, badgeCls: 'border-amber-700/30 bg-amber-700/10 text-amber-800 dark:text-amber-300' },
+  { id: 'silver', bn: 'সিলভার লিগ', en: 'Silver', minXp: 300, nextXp: 1000, badgeCls: 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300' },
+  { id: 'gold', bn: 'গোল্ড লিগ', en: 'Gold', minXp: 1000, nextXp: 2500, badgeCls: 'border-yellow-600/35 bg-yellow-500/15 text-yellow-800 dark:text-yellow-300' },
+  { id: 'platinum', bn: 'প্ল্যাটিনাম লিগ', en: 'Platinum', minXp: 2500, nextXp: 5000, badgeCls: 'border-teal-600/35 bg-teal-600/10 text-teal-800 dark:text-teal-300' },
+  { id: 'diamond', bn: 'ডায়মন্ড লিগ', en: 'Diamond', minXp: 5000, nextXp: 10000, badgeCls: 'border-sky-600/35 bg-sky-600/10 text-sky-800 dark:text-sky-300' },
+  { id: 'legend', bn: 'লিজেন্ড লিগ', en: 'Legend', minXp: 10000, nextXp: null, badgeCls: 'border-[#203A32]/40 bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]' },
+];
+
+function getLeagueForXp(xp: number): LeagueMeta {
+  let active = LEAGUES[0];
+  for (const league of LEAGUES) {
+    if (xp >= league.minXp) active = league;
+  }
+  return active;
+}
+
 export function LeaderboardPage() {
   const { t, lang } = useLanguage();
   const { firebaseUser, profile } = useAuth();
@@ -216,6 +242,37 @@ export function LeaderboardPage() {
             </div>
           </div>
 
+          {/* League Tier Progress Strip */}
+          {(() => {
+            const myXp = myProfile?.xp ?? 0;
+            const myLeague = getLeagueForXp(myXp);
+            const nextMin = myLeague.nextXp ?? myLeague.minXp + 5000;
+            const span = Math.max(1, nextMin - myLeague.minXp);
+            const pct = myLeague.nextXp === null ? 100 : Math.min(100, Math.round(((myXp - myLeague.minXp) / span) * 100));
+            return (
+              <section className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className={`px-2.5 py-1 rounded-md border text-xs font-semibold ${myLeague.badgeCls}`}>
+                      {t(myLeague.bn, myLeague.en)}
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-[#202824]/75 dark:text-[#F2EFE9]/75 tabular-nums">
+                      {myXp} XP
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65 tabular-nums">
+                    {myLeague.nextXp !== null
+                      ? t(`পরবর্তী লিগ: ${myLeague.nextXp} XP (${Math.max(0, myLeague.nextXp - myXp)} XP বাকি)`, `Next League: ${myLeague.nextXp} XP (${Math.max(0, myLeague.nextXp - myXp)} XP left)`)
+                      : t('সর্বোচ্চ লিগ অর্জিত!', 'Top League Achieved!')}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-[#F7F5F0] dark:bg-[#101714] overflow-hidden">
+                  <div className="h-full bg-[#203A32] dark:bg-[#D8B878]" style={{ width: `${pct}%` }} />
+                </div>
+              </section>
+            );
+          })()}
+
           {/* Filter & Tab Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
@@ -337,6 +394,7 @@ export function LeaderboardPage() {
                       ? Math.round((item.totalCorrect / item.totalSolved) * 100)
                       : 0;
                   const earnedBadgeCount = computeStudentBadges({ lb: item }).filter((b) => b.earned).length;
+                  const rowLeague = getLeagueForXp(item.xp || 0);
                   return (
                     <div
                       key={item.uid}
@@ -356,6 +414,9 @@ export function LeaderboardPage() {
                           <p className="text-sm font-semibold truncate flex items-center gap-2">
                             <span className="truncate">
                               {item.displayName} {isMe ? t('(আপনি)', '(You)') : ''}
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${rowLeague.badgeCls}`}>
+                              {t(rowLeague.bn, rowLeague.en)}
                             </span>
                             {earnedBadgeCount > 0 && (
                               <span className="inline-flex items-center gap-0.5 text-[11px] font-mono text-[#203A32] dark:text-[#D8B878] shrink-0">

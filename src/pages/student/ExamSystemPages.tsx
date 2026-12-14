@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Award,
@@ -25,6 +25,7 @@ import {
   fetchExams,
   fetchLeaderboard,
   fetchMcqQuestions,
+  fetchMcqQuestionsByIds,
   fetchSubjects,
   fetchUserExamAttempts,
   logSecurityEvent,
@@ -45,13 +46,19 @@ import { Exam, ExamAttempt, ExamCategory, LeaderboardProfile, McqQuestion, Subje
 
 const EXAM_CATEGORY_TABS: Array<{ id: ExamCategory | 'all'; bn: string; en: string }> = [
   { id: 'all', bn: 'সব পরীক্ষা', en: 'All' },
+  { id: 'unit_test', bn: 'ইউনিট টেস্ট', en: 'Unit Test' },
+  { id: 'chapter', bn: 'অধ্যায়ভিত্তিক', en: 'Chapter' },
+  { id: 'revision', bn: 'রিভিশন টেস্ট', en: 'Revision' },
+  { id: 'ssc_model', bn: 'SSC মডেল টেস্ট', en: 'SSC Model' },
+  { id: 'half_yearly', bn: 'অর্ধ-বার্ষিক', en: 'Half-Yearly' },
+  { id: 'pre_test', bn: 'প্রি-টেস্ট', en: 'Pre-Test' },
+  { id: 'test_exam', bn: 'টেস্ট পরীক্ষা', en: 'Test Exam' },
+  { id: 'subject', bn: 'বিষয়ভিত্তিক', en: 'Subject' },
+  { id: 'full_syllabus', bn: 'পূর্ণ সিলেবাস', en: 'Full Syllabus' },
+  { id: 'board_prep', bn: 'বোর্ড প্রস্তুতি', en: 'Board Prep' },
   { id: 'daily', bn: 'দৈনিক', en: 'Daily' },
   { id: 'weekly', bn: 'সাপ্তাহিক', en: 'Weekly' },
   { id: 'monthly', bn: 'মাসিক', en: 'Monthly' },
-  { id: 'subject', bn: 'বিষয়ভিত্তিক', en: 'Subject' },
-  { id: 'chapter', bn: 'অধ্যায়ভিত্তিক', en: 'Chapter' },
-  { id: 'full_syllabus', bn: 'পূর্ণ সিলেবাস', en: 'Full Syllabus' },
-  { id: 'board_prep', bn: 'বোর্ড প্রস্তুতি', en: 'Board Prep' },
 ];
 
 async function fetchAuthoritativeServerTimeMs(): Promise<number> {
@@ -71,14 +78,19 @@ export function ExamsPage() {
   const { t, lang } = useLanguage();
   const { firebaseUser, profile } = useAuth();
   const { id: examId } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [attempts, setAttempts] = useState<ExamAttempt[]>([]);
   const [cohortProfiles, setCohortProfiles] = useState<LeaderboardProfile[]>([]);
-  const [categoryFilter, setCategoryFilter] = useState<ExamCategory | 'all'>('all');
-  const [subjectFilter, setSubjectFilter] = useState<string>('all');
+  const [categoryFilter, setCategoryFilter] = useState<ExamCategory | 'all'>(
+    (searchParams.get('category') as ExamCategory | 'all') || 'all'
+  );
+  const [subjectFilter, setSubjectFilter] = useState<string>(
+    searchParams.get('subject') || 'all'
+  );
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [loading, setLoading] = useState(true);
 
@@ -173,10 +185,19 @@ export function ExamsPage() {
           const found = examList.find((e) => e.id === examId) || null;
           setActiveExam(found);
           if (found) {
+            const byIdQs =
+              found.questionIds.length > 0
+                ? await fetchMcqQuestionsByIds(found.questionIds)
+                : [];
             let allQs = await fetchMcqQuestions({ subjectId: found.subjectId });
             if (!active) return;
+
+            const combinedMap = new Map<string, McqQuestion>();
+            allQs.forEach((q) => combinedMap.set(q.id, q));
+            byIdQs.forEach((q) => combinedMap.set(q.id, q));
+
             let orderedQs = found.questionIds
-              .map((qid) => allQs.find((q) => q.id === qid))
+              .map((qid) => combinedMap.get(qid))
               .filter((q): q is McqQuestion => Boolean(q));
 
             if (orderedQs.length < found.questionIds.length || allQs.length < 25) {
@@ -184,7 +205,7 @@ export function ExamsPage() {
               if (!active) return;
               const fullMap = new Map<string, McqQuestion>();
               fullBank.forEach((q) => fullMap.set(q.id, q));
-              allQs.forEach((q) => fullMap.set(q.id, q));
+              combinedMap.forEach((q, id) => fullMap.set(id, q));
 
               if (orderedQs.length < found.questionIds.length) {
                 orderedQs = found.questionIds
@@ -791,9 +812,22 @@ export function ExamsPage() {
                       )}
                     </p>
                     {q.explanation && (
-                      <p className="text-xs sm:text-sm text-[#202824]/80 dark:text-[#F2EFE9]/80 bg-[#F7F5F0] dark:bg-[#101714] p-3 rounded-lg">
-                        {q.explanation}
-                      </p>
+                      <div className="text-xs sm:text-sm text-[#202824]/80 dark:text-[#F2EFE9]/80 bg-[#F7F5F0] dark:bg-[#101714] p-3 rounded-lg space-y-1.5">
+                        <p>{q.explanation}</p>
+                        {q.wrongOptionReasons && Object.keys(q.wrongOptionReasons).length > 0 && (
+                          <ul className="pt-1 border-t border-[#202824]/10 dark:border-white/10 space-y-0.5 text-[11px] opacity-85">
+                            {Object.entries(q.wrongOptionReasons).map(([optIdxStr, reason]) => {
+                              const idxNum = Number(optIdxStr);
+                              if (!reason || idxNum === q.correctIndex) return null;
+                              return (
+                                <li key={optIdxStr}>
+                                  <strong>{['ক', 'খ', 'গ', 'ঘ'][idxNum] || optIdxStr}:</strong> {reason}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
                     )}
                     <button
                       type="button"
@@ -1362,19 +1396,32 @@ export function ResultsPage() {
   const handleViewBreakdown = async (exam: Exam) => {
     setSelectedExamId(exam.id);
     if (!questionsByExam[exam.id]) {
-      const subjectQs = await fetchMcqQuestions({ subjectId: exam.subjectId });
+      const byIdQs =
+        exam.questionIds.length > 0
+          ? await fetchMcqQuestionsByIds(exam.questionIds)
+          : [];
+      const byIdMap = new Map<string, McqQuestion>();
+      byIdQs.forEach((q) => byIdMap.set(q.id, q));
+
       let ordered = exam.questionIds
-        .map((id) => subjectQs.find((q) => q.id === id))
+        .map((id) => byIdMap.get(id))
         .filter((q): q is McqQuestion => Boolean(q));
 
-      if (ordered.length < exam.questionIds.length) {
-        const fullBank = await fetchMcqQuestions();
-        const fullMap = new Map<string, McqQuestion>();
-        fullBank.forEach((q) => fullMap.set(q.id, q));
-        subjectQs.forEach((q) => fullMap.set(q.id, q));
+      let subjectQs: McqQuestion[] = [];
+      if (ordered.length < exam.questionIds.length || exam.questionIds.length === 0) {
+        subjectQs = await fetchMcqQuestions({ subjectId: exam.subjectId });
+        subjectQs.forEach((q) => byIdMap.set(q.id, q));
         ordered = exam.questionIds
-          .map((id) => fullMap.get(id))
+          .map((id) => byIdMap.get(id))
           .filter((q): q is McqQuestion => Boolean(q));
+
+        if (ordered.length < exam.questionIds.length) {
+          const fullBank = await fetchMcqQuestions();
+          fullBank.forEach((q) => byIdMap.set(q.id, q));
+          ordered = exam.questionIds
+            .map((id) => byIdMap.get(id))
+            .filter((q): q is McqQuestion => Boolean(q));
+        }
       }
 
       setQuestionsByExam((prev) => ({
@@ -1547,9 +1594,22 @@ export function ResultsPage() {
                                   : ''}
                               </p>
                               {q.explanation && (
-                                <p className="text-xs text-[#202824]/75 dark:text-[#F2EFE9]/75">
-                                  {q.explanation}
-                                </p>
+                                <div className="text-xs text-[#202824]/75 dark:text-[#F2EFE9]/75 space-y-1">
+                                  <p>{q.explanation}</p>
+                                  {q.wrongOptionReasons && Object.keys(q.wrongOptionReasons).length > 0 && (
+                                    <ul className="space-y-0.5 text-[11px] opacity-80">
+                                      {Object.entries(q.wrongOptionReasons).map(([optIdxStr, reason]) => {
+                                        const idxNum = Number(optIdxStr);
+                                        if (!reason || idxNum === q.correctIndex) return null;
+                                        return (
+                                          <li key={optIdxStr}>
+                                            <strong>{['ক', 'খ', 'গ', 'ঘ'][idxNum] || optIdxStr}:</strong> {reason}
+                                          </li>
+                                        );
+                                      })}
+                                    </ul>
+                                  )}
+                                </div>
                               )}
                               <button
                                 type="button"

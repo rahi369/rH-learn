@@ -109,9 +109,26 @@ export interface Subject {
   updatedAt: string;
 }
 
+export interface Book {
+  id: string;
+  classId: string;
+  subjectId: string;
+  groupIds: HscGroupId[];
+  paper?: '1st Paper' | '2nd Paper' | 'Single';
+  code: string;
+  titleBn: string;
+  titleEn: string;
+  publisher?: string;
+  order: number;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Chapter {
   id: string;
   subjectId: string;
+  bookId?: string;
   order: number;
   titleBn: string;
   titleEn: string;
@@ -126,15 +143,25 @@ export interface Topic {
   id: string;
   subjectId: string;
   chapterId: string;
+  bookId?: string;
+  unitLabel?: string;
   order: number;
   titleBn: string;
   titleEn: string;
+  isPublished?: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export type DifficultyLevel = 'easy' | 'medium' | 'hard';
 export type VerificationStatus = 'verified' | 'pending' | 'draft';
+export type QuestionTypeTag =
+  | 'conceptual'
+  | 'application'
+  | 'analytical'
+  | 'board_standard'
+  | 'exam_oriented';
+export type QuestionSourceBucket = 'board' | 'textbook' | 'practice' | 'college';
 
 export interface McqQuestion {
   id: string;
@@ -142,8 +169,13 @@ export interface McqQuestion {
   options: [string, string, string, string];
   correctIndex: 0 | 1 | 2 | 3;
   explanation: string;
+  wrongOptionReasons?: [string, string, string, string];
+  formulaHint?: string;
+  questionTypeTag?: QuestionTypeTag;
+  sourceCategory?: QuestionSourceBucket;
   subjectId: string;
   chapterId: string;
+  bookId?: string;
   topicId?: string;
   classId?: string;
   difficulty: DifficultyLevel;
@@ -166,10 +198,15 @@ export interface CqQuestion {
   modelAnswerGa: string;
   modelAnswerGha: string;
   markingGuideline: string;
+  marksBreakdown?: [number, number, number, number];
+  writingGuidelines?: string;
+  rubricCriteria?: string[];
   subjectId: string;
   chapterId: string;
+  bookId?: string;
   classId?: string;
   source: string;
+  sourceCategory?: QuestionSourceBucket;
   verificationStatus: VerificationStatus;
   isPublished: boolean;
   createdAt: string;
@@ -183,7 +220,13 @@ export type ExamCategory =
   | 'subject'
   | 'chapter'
   | 'full_syllabus'
-  | 'board_prep';
+  | 'board_prep'
+  | 'unit_test'
+  | 'half_yearly'
+  | 'pre_test'
+  | 'test_exam'
+  | 'ssc_model'
+  | 'revision';
 
 export interface Exam {
   id: string;
@@ -290,10 +333,14 @@ export interface BoardQuestion {
   groupId: HscGroupId;
   subjectId: string;
   chapterId?: string;
+  topicId?: string;
+  unitLabel?: string;
   questionType: 'mcq' | 'cq';
   content: string;
   source: string;
+  sourceCategory?: QuestionSourceBucket;
   verificationStatus: VerificationStatus;
+  isPublished?: boolean;
   createdAt: string;
 }
 
@@ -745,4 +792,80 @@ export interface SecurityLog {
   details: string;
   severity: 'low' | 'medium' | 'high';
   createdAt: string;
+}
+
+export type EnglishPaperType = '1st Paper' | '2nd Paper';
+
+export type EnglishSectionType =
+  | 'reading_comprehension'
+  | 'seen_passage'
+  | 'unseen_passage'
+  | 'mcq'
+  | 'short_questions'
+  | 'information_transfer'
+  | 'summary'
+  | 'matching'
+  | 'rearranging'
+  | 'completing_sentences'
+  | 'right_form_of_verbs'
+  | 'changing_sentences'
+  | 'narration'
+  | 'voice'
+  | 'preposition'
+  | 'articles'
+  | 'paragraph'
+  | 'email_application'
+  | 'composition';
+
+export interface EnglishBlueprintSection {
+  sectionType: EnglishSectionType;
+  paper: EnglishPaperType;
+  titleBn: string;
+  titleEn: string;
+  questionCount: number;
+  marks: number;
+  order: number;
+  isEnabled: boolean;
+  guidelines?: string;
+}
+
+export interface EnglishExamBlueprint {
+  id: string;
+  classId: AcademicClassId;
+  titleBn: string;
+  titleEn: string;
+  paper1TotalMarks: number;
+  paper2TotalMarks: number;
+  sections: EnglishBlueprintSection[];
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface EnglishTaskSubQuestion {
+  id: string;
+  prompt: string;
+  options?: string[];
+  answer: string;
+  explanation: string;
+}
+
+export interface EnglishTaskItem {
+  id: string;
+  classId: AcademicClassId;
+  paper: EnglishPaperType;
+  sectionType: EnglishSectionType;
+  title: string;
+  passageText?: string;
+  prompt: string;
+  marks: number;
+  difficulty: DifficultyLevel;
+  subQuestions?: EnglishTaskSubQuestion[];
+  modelAnswer: string;
+  explanation: string;
+  grammarRule?: string;
+  writingTips?: string;
+  source: string;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
