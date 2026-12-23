@@ -1,10 +1,12 @@
 import type {
   AcademicYear,
   DifficultyLevel,
+  EducationBoard,
   HscGroupId,
   LeaderboardProfile,
   Subject,
 } from '../types';
+import { parseBoardAndYearFromSource } from '../data/tenYearBoardMcqPack';
 
 export type QuestionSourceCategory = 'all' | 'textbook' | 'board' | 'college' | 'practice';
 
@@ -209,11 +211,90 @@ export function isHscClass(classId?: string): boolean {
   return classId === 'hsc-1st' || classId === 'hsc-2nd';
 }
 
+const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+
+export function toBengaliDigits(value: string | number): string {
+  return String(value).replace(/\d/g, (d) => BN_DIGITS[Number(d)] || d);
+}
+
+export const BOARD_LABELS_BN: Record<EducationBoard, string> = {
+  Dhaka: 'ঢাকা বোর্ড',
+  Rajshahi: 'রাজশাহী বোর্ড',
+  Cumilla: 'কুমিল্লা বোর্ড',
+  Jashore: 'যশোর বোর্ড',
+  Chattogram: 'চট্টগ্রাম বোর্ড',
+  Barishal: 'বরিশাল বোর্ড',
+  Sylhet: 'সিলেট বোর্ড',
+  Dinajpur: 'দিনাজপুর বোর্ড',
+  Mymensingh: 'ময়মনসিংহ বোর্ড',
+  Madrasah: 'মাদ্রাসা বোর্ড',
+  Technical: 'কারিগরি বোর্ড',
+};
+
+export function formatBoardReferenceBadge(
+  source: string | undefined,
+  lang: 'bn' | 'en',
+  paper?: string,
+  fallbackBoard?: EducationBoard,
+  fallbackYear?: number
+): {
+  text: string;
+  hasExactBoardYear: boolean;
+  board?: EducationBoard;
+  year?: number;
+} {
+  const parsed = parseBoardAndYearFromSource(source);
+  const board = parsed.board || fallbackBoard;
+  const year = parsed.year || fallbackYear;
+  const paperLabel =
+    paper === '1st Paper'
+      ? lang === 'bn'
+        ? '১ম পত্র'
+        : '1st Paper'
+      : paper === '2nd Paper'
+      ? lang === 'bn'
+        ? '২য় পত্র'
+        : '2nd Paper'
+      : '';
+
+  if (board || year) {
+    const parts: string[] = [];
+    if (board) {
+      parts.push(lang === 'bn' ? BOARD_LABELS_BN[board] || `${board} বোর্ড` : `${board} Board`);
+    }
+    if (year) {
+      parts.push(lang === 'bn' ? toBengaliDigits(year) : String(year));
+    }
+    if (paperLabel) {
+      parts.push(paperLabel);
+    }
+    return {
+      text: parts.join(' · '),
+      hasExactBoardYear: Boolean(board && year),
+      board,
+      year,
+    };
+  }
+
+  return {
+    text:
+      paperLabel
+        ? lang === 'bn'
+          ? `বোর্ড মানসম্মত · ${paperLabel}`
+          : `Board Standard · ${paperLabel}`
+        : lang === 'bn'
+        ? 'বোর্ড মানসম্মত'
+        : 'Board Standard',
+    hasExactBoardYear: false,
+  };
+}
+
 export function matchesStudentClassAndGroup(
   subject: Pick<Subject, 'id' | 'classId' | 'groupIds' | 'paper'>,
   selectedClassId: string,
   selectedGroup: HscGroupId | 'all',
-  overrideAllYears = false
+  overrideAllYears = false,
+  includeBothHscPapers = false
 ): boolean {
   // For Class 6-8, subjects belong to 'general'
   if (isJuniorClass(selectedClassId) && selectedGroup !== 'all') {
@@ -228,6 +309,11 @@ export function matchesStudentClassAndGroup(
 
   // HSC ICT applies to both HSC 1st Year and HSC 2nd Year
   if (subject.id === 'ict-hsc' && isHscClass(selectedClassId)) {
+    return true;
+  }
+
+  // Allow Board Archive, MCQ Practice & CQ Practice to expose BOTH HSC 1st & 2nd Paper books
+  if (includeBothHscPapers && isHscClass(selectedClassId) && isHscClass(subject.classId)) {
     return true;
   }
 

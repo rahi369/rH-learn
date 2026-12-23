@@ -25,6 +25,7 @@ import {
 import { McqPracticePage } from './pages/student/McqPracticePage';
 import { CqPracticePage } from './pages/student/CqPracticePage';
 import { SscEnglishPage } from './pages/student/SscEnglishPage';
+import { AdmissionPrepPage } from './pages/student/AdmissionPrepPage';
 import { ExamsPage, ResultsPage } from './pages/student/ExamSystemPages';
 import {
   BookmarksPage,
@@ -42,6 +43,7 @@ import { FlashcardsPage } from './pages/student/FlashcardsPage';
 import { DoubtsPage } from './pages/student/DoubtsPage';
 import { VideosPage } from './pages/student/VideosPage';
 import { LibraryPage } from './pages/student/LibraryPage';
+import { NctbBooksPage } from './pages/student/NctbBooksPage';
 import { CommunityPage } from './pages/student/CommunityPage';
 import { TasksAndBadgesPage } from './pages/student/TasksAndBadgesPage';
 import { ToolkitPage } from './pages/student/ToolkitPage';
@@ -132,6 +134,8 @@ export default function App() {
                   <Route path="/practice/:id" element={<RequireStudentAuth><McqPracticePage /></RequireStudentAuth>} />
                   <Route path="/cq" element={<RequireStudentAuth><CqPracticePage /></RequireStudentAuth>} />
                   <Route path="/english-ssc" element={<RequireStudentAuth><SscEnglishPage /></RequireStudentAuth>} />
+                  <Route path="/english-hsc" element={<RequireStudentAuth><SscEnglishPage targetClassId="hsc-2nd" /></RequireStudentAuth>} />
+                  <Route path="/admission" element={<RequireStudentAuth><AdmissionPrepPage /></RequireStudentAuth>} />
                   <Route path="/exams" element={<RequireStudentAuth><ExamsPage /></RequireStudentAuth>} />
                   <Route path="/exams/:id" element={<RequireStudentAuth><ExamsPage /></RequireStudentAuth>} />
                   <Route path="/results" element={<RequireStudentAuth><ResultsPage /></RequireStudentAuth>} />
@@ -142,6 +146,7 @@ export default function App() {
                   <Route path="/doubts" element={<RequireStudentAuth><DoubtsPage /></RequireStudentAuth>} />
                   <Route path="/videos" element={<RequireStudentAuth><VideosPage /></RequireStudentAuth>} />
                   <Route path="/library" element={<RequireStudentAuth><LibraryPage /></RequireStudentAuth>} />
+                  <Route path="/nctb-books" element={<RequireStudentAuth><NctbBooksPage /></RequireStudentAuth>} />
                   <Route path="/community" element={<RequireStudentAuth><CommunityPage /></RequireStudentAuth>} />
                   <Route path="/tasks" element={<RequireStudentAuth><TasksAndBadgesPage /></RequireStudentAuth>} />
                   <Route path="/toolkit" element={<RequireStudentAuth><ToolkitPage /></RequireStudentAuth>} />

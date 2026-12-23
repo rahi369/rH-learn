@@ -6,6 +6,7 @@ import {
   DEFAULT_SSC_ENGLISH_BLUEPRINT,
   SSC_ENGLISH_SECTION_META,
 } from '../../data/class10/class10EnglishBank';
+import { DEFAULT_HSC2_ENGLISH_BLUEPRINT } from '../../data/hsc2/hsc2EnglishBank';
 import {
   deleteBookDoc,
   deleteEnglishTask,
@@ -317,6 +318,7 @@ export function AdminBooksSection({ actor }: { actor: ActorInfo }) {
 
 export function AdminSscEnglishSection({ actor }: { actor: ActorInfo }) {
   const { t, lang } = useLanguage();
+  const [targetClassId, setTargetClassId] = useState<'class-10' | 'hsc-2nd'>('class-10');
   const [blueprint, setBlueprint] = useState<EnglishExamBlueprint>(DEFAULT_SSC_ENGLISH_BLUEPRINT);
   const [tasks, setTasks] = useState<EnglishTaskItem[]>([]);
   const [savingBp, setSavingBp] = useState(false);
@@ -338,18 +340,24 @@ export function AdminSscEnglishSection({ actor }: { actor: ActorInfo }) {
   const [isPublished, setIsPublished] = useState(true);
   const [taskMsg, setTaskMsg] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = async (cls: 'class-10' | 'hsc-2nd' = targetClassId) => {
     const [bp, taskList] = await Promise.all([
-      fetchEnglishBlueprint('class-10'),
-      fetchEnglishTasks({ classId: 'class-10' }, true),
+      fetchEnglishBlueprint(cls),
+      fetchEnglishTasks({ classId: cls }, true),
     ]);
     setBlueprint(bp);
     setTasks(taskList);
   };
 
   useEffect(() => {
-    void load();
-  }, []);
+    setBlueprint(
+      targetClassId === 'hsc-2nd'
+        ? DEFAULT_HSC2_ENGLISH_BLUEPRINT
+        : DEFAULT_SSC_ENGLISH_BLUEPRINT
+    );
+    setEditId('');
+    void load(targetClassId);
+  }, [targetClassId]);
 
   const updateSectionField = (
     idx: number,
@@ -396,7 +404,7 @@ export function AdminSscEnglishSection({ actor }: { actor: ActorInfo }) {
     await upsertEnglishTask(
       {
         id: editId,
-        classId: 'class-10',
+        classId: targetClassId,
         paper,
         sectionType,
         title: title.trim(),
@@ -408,7 +416,7 @@ export function AdminSscEnglishSection({ actor }: { actor: ActorInfo }) {
         explanation: explanation.trim(),
         grammarRule: grammarRule.trim() || undefined,
         writingTips: writingTips.trim() || undefined,
-        source: 'RH Learn SSC English Admin',
+        source: targetClassId === 'hsc-2nd' ? 'RH Learn HSC English Admin' : 'RH Learn SSC English Admin',
         isPublished,
       },
       !editId,
@@ -434,12 +442,41 @@ export function AdminSscEnglishSection({ actor }: { actor: ActorInfo }) {
           <div>
             <h2 className="font-display text-base font-semibold flex items-center gap-2">
               <Languages className="w-4 h-4 text-[#203A32] dark:text-[#D8B878]" />
-              <span>{t('SSC English নম্বর বণ্টন ও কাঠামো (Blueprint)', 'SSC English Marks & Exam Blueprint')}</span>
+              <span>
+                {targetClassId === 'hsc-2nd'
+                  ? t('HSC English (দ্বাদশ শ্রেণি) নম্বর বণ্টন ও কাঠামো', 'HSC English (Class 12) Marks & Exam Blueprint')
+                  : t('SSC English নম্বর বণ্টন ও কাঠামো (Blueprint)', 'SSC English Marks & Exam Blueprint')}
+              </span>
             </h2>
             <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">
               {t('সর্বশেষ বোর্ড নির্দেশনা অনুযায়ী প্রতিটি অংশের নম্বর, প্রশ্ন সংখ্যা ও সক্রিয়তা পরিবর্তন করুন।', 'Adjust Paper 1 & 2 marks, question counts, and section visibility per board guidelines.')}
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setTargetClassId('class-10')}
+                className={`px-2.5 py-1 rounded-md font-semibold ${
+                  targetClassId === 'class-10'
+                    ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
+                    : 'text-[#202824]/70 dark:text-[#F2EFE9]/70'
+                }`}
+              >
+                Class 10 (SSC)
+              </button>
+              <button
+                type="button"
+                onClick={() => setTargetClassId('hsc-2nd')}
+                className={`px-2.5 py-1 rounded-md font-semibold ${
+                  targetClassId === 'hsc-2nd'
+                    ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
+                    : 'text-[#202824]/70 dark:text-[#F2EFE9]/70'
+                }`}
+              >
+                Class 12 (HSC)
+              </button>
+            </div>
           {actor.canEditContent && (
             <button
               type="button"
@@ -451,6 +488,7 @@ export function AdminSscEnglishSection({ actor }: { actor: ActorInfo }) {
               <span>{savingBp ? t('সংরক্ষণ হচ্ছে...', 'Saving...') : t('কাঠামো সংরক্ষণ করুন', 'Save Blueprint')}</span>
             </button>
           )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

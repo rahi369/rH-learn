@@ -65,6 +65,25 @@ import {
   DEFAULT_SSC_ENGLISH_BLUEPRINT,
 } from '../data/class10/class10EnglishBank';
 import {
+  HSC2_BOOKS_PACK,
+  HSC2_CHAPTERS_PACK,
+  HSC2_EXAMS_PACK,
+  HSC2_TOPICS_PACK,
+} from '../data/hsc2/hsc2BooksAndChapters';
+import {
+  HSC2_BOARD_QUESTIONS_PACK,
+  HSC2_CQS_PACK,
+  HSC2_MCQS_PACK,
+} from '../data/hsc2/hsc2QuestionBank';
+import {
+  DEFAULT_HSC2_ENGLISH_BLUEPRINT,
+  HSC2_ENGLISH_TASKS_PACK,
+} from '../data/hsc2/hsc2EnglishBank';
+import {
+  HSC2_LESSONS_PACK,
+  HSC2_RESOURCES_PACK,
+} from '../data/hsc2/hsc2LessonsAndResources';
+import {
   DEFAULT_AI_ASSISTANT_CONFIG,
   DEFAULT_DEVELOPER_PROFILE,
 } from '../data/developerProfile';
@@ -342,7 +361,7 @@ export async function fetchBooks(
     });
     if (!includeDrafts) {
       const seen = new Set(items.map((b) => b.id));
-      for (const b of CLASS10_BOOKS_PACK) {
+      for (const b of [...CLASS10_BOOKS_PACK, ...HSC2_BOOKS_PACK]) {
         if (matchPack(b) && !seen.has(b.id)) {
           items.push({ ...b, createdAt: '', updatedAt: '' });
           seen.add(b.id);
@@ -354,7 +373,8 @@ export async function fetchBooks(
       .sort((a, b) => a.order - b.order);
   } catch (error) {
     if (!includeDrafts) {
-      return CLASS10_BOOKS_PACK.filter(matchPack)
+      return [...CLASS10_BOOKS_PACK, ...HSC2_BOOKS_PACK]
+        .filter(matchPack)
         .map((b) => ({ ...b, createdAt: '', updatedAt: '' }))
         .sort((a, b) => a.order - b.order);
     }
@@ -366,6 +386,7 @@ export async function fetchChapters(subjectId?: string, includeDrafts = false): 
   const path = 'chapters';
   const mergedPack = [
     ...HSC_CHAPTERS_PACK,
+    ...HSC2_CHAPTERS_PACK,
     ...CLASS10_CHAPTERS_PACK,
     ...SCHOOL_CHAPTERS_PACK,
     ...EXTRA_CURRICULUM_CHAPTERS,
@@ -446,7 +467,7 @@ export async function fetchTopics(chapterId?: string, includeDrafts = false): Pr
     });
     if (!includeDrafts) {
       const seen = new Set(items.map((t) => t.id));
-      for (const tp of CLASS10_TOPICS_PACK) {
+      for (const tp of [...CLASS10_TOPICS_PACK, ...HSC2_TOPICS_PACK]) {
         if (tp.isPublished && (!chapterId || tp.chapterId === chapterId) && !seen.has(tp.id)) {
           items.push({ ...tp, createdAt: '', updatedAt: '' });
           seen.add(tp.id);
@@ -456,9 +477,8 @@ export async function fetchTopics(chapterId?: string, includeDrafts = false): Pr
     return items.sort((a, b) => a.order - b.order);
   } catch (error) {
     if (!includeDrafts) {
-      return CLASS10_TOPICS_PACK.filter(
-        (tp) => tp.isPublished && (!chapterId || tp.chapterId === chapterId)
-      )
+      return [...CLASS10_TOPICS_PACK, ...HSC2_TOPICS_PACK]
+        .filter((tp) => tp.isPublished && (!chapterId || tp.chapterId === chapterId))
         .map((tp) => ({ ...tp, createdAt: '', updatedAt: '' }))
         .sort((a, b) => a.order - b.order);
     }
@@ -522,7 +542,7 @@ export async function fetchMcqQuestions(filters?: {
   includeDrafts?: boolean;
 }): Promise<McqQuestion[]> {
   const path = 'questions';
-  const packMcqs = getExpandedMcqsPack();
+  const packMcqs = [...HSC2_MCQS_PACK, ...getExpandedMcqsPack()];
   try {
     const constraints = [];
     if (!filters?.includeDrafts) constraints.push(where('isPublished', '==', true));
@@ -589,7 +609,7 @@ export async function fetchMcqQuestionsByIds(ids: string[]): Promise<McqQuestion
 
   // 2. Check legacy/expanded packs
   if (resolved.size < ids.length) {
-    const packMcqs = getExpandedMcqsPack();
+    const packMcqs = [...HSC2_MCQS_PACK, ...getExpandedMcqsPack()];
     const needed = new Set(ids.filter((id) => !resolved.has(id)));
     for (const q of packMcqs) {
       if (needed.has(q.id)) {
@@ -735,7 +755,7 @@ export async function fetchCqQuestions(filters?: {
   includeDrafts?: boolean;
 }): Promise<CqQuestion[]> {
   const path = 'cq_questions';
-  const packCqs = getExpandedCqsPack();
+  const packCqs = [...HSC2_CQS_PACK, ...getExpandedCqsPack()];
   try {
     const constraints = [];
     if (!filters?.includeDrafts) constraints.push(where('isPublished', '==', true));
@@ -853,7 +873,11 @@ export async function fetchBoardQuestions(
   }
 ): Promise<BoardQuestion[]> {
   const path = 'board_questions';
-  const packBoardQs = [...CLASS10_VERIFIED_BOARD_QUESTIONS, ...getExpandedBoardQuestionsPack()];
+  const packBoardQs = [
+    ...CLASS10_VERIFIED_BOARD_QUESTIONS,
+    ...HSC2_BOARD_QUESTIONS_PACK,
+    ...getExpandedBoardQuestionsPack(),
+  ];
   try {
     const constraints = [];
     if (!includeDrafts) constraints.push(where('isPublished', '==', true));
@@ -940,7 +964,13 @@ export async function fetchBoardQuestionsPage(params: {
 
 export async function fetchExams(includeDrafts = false): Promise<Exam[]> {
   const path = 'exams';
-  const packExams = [...CLASS10_EXAMS_PACK, ...HSC_EXAMS_PACK, ...SCHOOL_EXAMS_PACK, ...TEN_YEAR_MODEL_EXAMS];
+  const packExams = [
+    ...CLASS10_EXAMS_PACK,
+    ...HSC_EXAMS_PACK,
+    ...HSC2_EXAMS_PACK,
+    ...SCHOOL_EXAMS_PACK,
+    ...TEN_YEAR_MODEL_EXAMS,
+  ];
   try {
     const q = includeDrafts
       ? query(collection(db, path), limit(400))
@@ -2847,30 +2877,43 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
   const combinedSubjects = [...HSC_SUBJECTS_PACK, ...SCHOOL_SUBJECTS_PACK];
   const combinedChapters = [
     ...HSC_CHAPTERS_PACK,
+    ...HSC2_CHAPTERS_PACK,
     ...SCHOOL_CHAPTERS_PACK,
     ...EXTRA_CURRICULUM_CHAPTERS,
     ...CLASS10_CHAPTERS_PACK,
   ];
-  const combinedTopics = [...HSC_TOPICS_PACK, ...SCHOOL_TOPICS_PACK, ...CLASS10_TOPICS_PACK];
+  const combinedTopics = [
+    ...HSC_TOPICS_PACK,
+    ...HSC2_TOPICS_PACK,
+    ...SCHOOL_TOPICS_PACK,
+    ...CLASS10_TOPICS_PACK,
+  ];
   const combinedMcqs = [
     ...HSC_MCQS_PACK,
+    ...HSC2_MCQS_PACK,
     ...SCHOOL_MCQS_PACK,
     ...TEN_YEAR_BOARD_MCQS,
   ];
-  const combinedCqs = [...HSC_CQS_PACK, ...SCHOOL_CQS_PACK];
+  const combinedCqs = [...HSC_CQS_PACK, ...HSC2_CQS_PACK, ...SCHOOL_CQS_PACK];
   const combinedExams = [
     ...HSC_EXAMS_PACK,
+    ...HSC2_EXAMS_PACK,
     ...SCHOOL_EXAMS_PACK,
     ...TEN_YEAR_MODEL_EXAMS,
     ...CLASS10_EXAMS_PACK,
   ];
   const combinedBoardQs = [
     ...HSC_BOARD_QUESTIONS_PACK,
+    ...HSC2_BOARD_QUESTIONS_PACK,
     ...SCHOOL_BOARD_QUESTIONS_PACK,
     ...TEN_YEAR_BOARD_QUESTIONS,
   ];
-  const combinedLessons = [...HSC_LESSONS_PACK, ...SCHOOL_LESSONS_PACK];
-  const combinedResources = [...HSC_RESOURCES_PACK, ...SCHOOL_RESOURCES_PACK];
+  const combinedLessons = [...HSC_LESSONS_PACK, ...HSC2_LESSONS_PACK, ...SCHOOL_LESSONS_PACK];
+  const combinedResources = [
+    ...HSC_RESOURCES_PACK,
+    ...HSC2_RESOURCES_PACK,
+    ...SCHOOL_RESOURCES_PACK,
+  ];
 
   const subjectOps: BatchWriteOp[] = [];
   const queuedSubjectIds = new Set<string>();
@@ -2884,7 +2927,7 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
 
   const chapterOps: BatchWriteOp[] = [];
   const queuedBookIds = new Set<string>();
-  for (const b of CLASS10_BOOKS_PACK) {
+  for (const b of [...CLASS10_BOOKS_PACK, ...HSC2_BOOKS_PACK]) {
     if (!existingBooks.has(b.id) && !queuedBookIds.has(b.id)) {
       queuedBookIds.add(b.id);
       chapterOps.push({ collectionName: 'books', id: b.id, data: { ...b } });
@@ -2945,7 +2988,7 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
       contentOps.push({ collectionName: 'resources', id: res.id, data: { ...res } });
     }
   }
-  for (const engTask of CLASS10_ENGLISH_TASKS_PACK) {
+  for (const engTask of [...CLASS10_ENGLISH_TASKS_PACK, ...HSC2_ENGLISH_TASKS_PACK]) {
     if (!existingEnglishTasks.has(engTask.id)) {
       const { createdAt: _c, updatedAt: _u, ...restTask } = engTask;
       contentOps.push({ collectionName: 'english_tasks', id: engTask.id, data: restTask });
@@ -3001,6 +3044,22 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
       }
     );
   }
+  if (!existingEnglishBlueprints.has(DEFAULT_HSC2_ENGLISH_BLUEPRINT.id)) {
+    await setDoc(
+      doc(db, 'english_blueprints', DEFAULT_HSC2_ENGLISH_BLUEPRINT.id),
+      {
+        id: DEFAULT_HSC2_ENGLISH_BLUEPRINT.id,
+        classId: DEFAULT_HSC2_ENGLISH_BLUEPRINT.classId,
+        titleBn: DEFAULT_HSC2_ENGLISH_BLUEPRINT.titleBn.slice(0, 180),
+        titleEn: DEFAULT_HSC2_ENGLISH_BLUEPRINT.titleEn.slice(0, 180),
+        paper1TotalMarks: DEFAULT_HSC2_ENGLISH_BLUEPRINT.paper1TotalMarks,
+        paper2TotalMarks: DEFAULT_HSC2_ENGLISH_BLUEPRINT.paper2TotalMarks,
+        sections: DEFAULT_HSC2_ENGLISH_BLUEPRINT.sections,
+        updatedBy: actor.uid,
+        updatedAt: serverTimestamp(),
+      }
+    );
+  }
 
   await logAdminAudit({
     actorUid: actor.uid,
@@ -3040,30 +3099,39 @@ export async function ensureStarterCurriculumSeededIfEmpty(actor: { uid: string;
 
     const uniqueChapterIds = new Set([
       ...HSC_CHAPTERS_PACK.map((c) => c.id),
+      ...HSC2_CHAPTERS_PACK.map((c) => c.id),
       ...SCHOOL_CHAPTERS_PACK.map((c) => c.id),
       ...EXTRA_CURRICULUM_CHAPTERS.map((c) => c.id),
       ...CLASS10_CHAPTERS_PACK.map((c) => c.id),
     ]);
     const uniqueExamIds = new Set([
       ...HSC_EXAMS_PACK.map((e) => e.id),
+      ...HSC2_EXAMS_PACK.map((e) => e.id),
       ...SCHOOL_EXAMS_PACK.map((e) => e.id),
       ...TEN_YEAR_MODEL_EXAMS.map((e) => e.id),
       ...CLASS10_EXAMS_PACK.map((e) => e.id),
     ]);
     const expectedSubjects = HSC_SUBJECTS_PACK.length + SCHOOL_SUBJECTS_PACK.length;
-    const expectedBooks = CLASS10_BOOKS_PACK.length;
+    const expectedBooks = CLASS10_BOOKS_PACK.length + HSC2_BOOKS_PACK.length;
     const expectedChapters = uniqueChapterIds.size;
     const expectedMcqs =
-      HSC_MCQS_PACK.length + SCHOOL_MCQS_PACK.length + TEN_YEAR_BOARD_MCQS.length;
+      HSC_MCQS_PACK.length +
+      HSC2_MCQS_PACK.length +
+      SCHOOL_MCQS_PACK.length +
+      TEN_YEAR_BOARD_MCQS.length;
     const expectedBoardQs =
       HSC_BOARD_QUESTIONS_PACK.length +
+      HSC2_BOARD_QUESTIONS_PACK.length +
       SCHOOL_BOARD_QUESTIONS_PACK.length +
       TEN_YEAR_BOARD_QUESTIONS.length;
-    const expectedCqs = HSC_CQS_PACK.length + SCHOOL_CQS_PACK.length;
+    const expectedCqs = HSC_CQS_PACK.length + HSC2_CQS_PACK.length + SCHOOL_CQS_PACK.length;
     const expectedExams = uniqueExamIds.size;
-    const expectedLessons = HSC_LESSONS_PACK.length + SCHOOL_LESSONS_PACK.length;
-    const expectedResources = HSC_RESOURCES_PACK.length + SCHOOL_RESOURCES_PACK.length;
-    const expectedEngTasks = CLASS10_ENGLISH_TASKS_PACK.length;
+    const expectedLessons =
+      HSC_LESSONS_PACK.length + HSC2_LESSONS_PACK.length + SCHOOL_LESSONS_PACK.length;
+    const expectedResources =
+      HSC_RESOURCES_PACK.length + HSC2_RESOURCES_PACK.length + SCHOOL_RESOURCES_PACK.length;
+    const expectedEngTasks =
+      CLASS10_ENGLISH_TASKS_PACK.length + HSC2_ENGLISH_TASKS_PACK.length;
 
     if (
       subjCount.data().count < expectedSubjects ||
@@ -3100,7 +3168,7 @@ export async function fetchLessons(
     if (!includeDrafts) constraints.push(where('isPublished', '==', true));
     constraints.push(limit(300));
     const snap = await getDocs(query(collection(db, path), ...constraints));
-    return snap.docs
+    const items = snap.docs
       .map((d) => {
         const x = d.data();
         return {
@@ -3117,9 +3185,23 @@ export async function fetchLessons(
           createdAt: toIso(x.createdAt),
           updatedAt: toIso(x.updatedAt),
         } as Lesson;
-      })
-      .sort((a, b) => a.order - b.order);
+      });
+    if (!includeDrafts) {
+      const seen = new Set(items.map((l) => l.id));
+      for (const l of HSC2_LESSONS_PACK) {
+        if (l.isPublished && (!chapterId || l.chapterId === chapterId) && !seen.has(l.id)) {
+          items.push({ ...l, topicId: l.topicId || '', createdAt: '', updatedAt: '' });
+          seen.add(l.id);
+        }
+      }
+    }
+    return items.sort((a, b) => a.order - b.order);
   } catch (error) {
+    if (!includeDrafts) {
+      return HSC2_LESSONS_PACK.filter((l) => l.isPublished && (!chapterId || l.chapterId === chapterId))
+        .map((l) => ({ ...l, topicId: l.topicId || '', createdAt: '', updatedAt: '' }))
+        .sort((a, b) => a.order - b.order);
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -3296,7 +3378,7 @@ export async function fetchLibraryResources(
     if (!includeDrafts) constraints.push(where('isPublished', '==', true));
     constraints.push(limit(300));
     const snap = await getDocs(query(collection(db, path), ...constraints));
-    return snap.docs.map((d) => {
+    const items = snap.docs.map((d) => {
       const x = d.data();
       return {
         id: d.id,
@@ -3312,7 +3394,21 @@ export async function fetchLibraryResources(
         updatedAt: toIso(x.updatedAt),
       } as LibraryResource;
     });
+    if (!includeDrafts) {
+      const seen = new Set(items.map((r) => r.id));
+      for (const r of HSC2_RESOURCES_PACK) {
+        if (r.isPublished && (!subjectId || r.subjectId === subjectId) && !seen.has(r.id)) {
+          items.push({ ...r, chapterId: r.chapterId || '', createdAt: '', updatedAt: '' });
+          seen.add(r.id);
+        }
+      }
+    }
+    return items;
   } catch (error) {
+    if (!includeDrafts) {
+      return HSC2_RESOURCES_PACK.filter((r) => r.isPublished && (!subjectId || r.subjectId === subjectId))
+        .map((r) => ({ ...r, chapterId: r.chapterId || '', createdAt: '', updatedAt: '' }));
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -5082,7 +5178,9 @@ export async function fetchSecurityLogs(): Promise<SecurityLog[]> {
 export async function fetchEnglishBlueprint(
   classId: AcademicClassId = 'class-10'
 ): Promise<EnglishExamBlueprint> {
-  const id = `ssc-english-${classId}`;
+  const isHsc = classId === 'hsc-2nd';
+  const fallback = isHsc ? DEFAULT_HSC2_ENGLISH_BLUEPRINT : DEFAULT_SSC_ENGLISH_BLUEPRINT;
+  const id = isHsc ? 'hsc-english-hsc-2nd' : `ssc-english-${classId}`;
   try {
     const snap = await getDoc(doc(db, 'english_blueprints', id));
     if (snap.exists()) {
@@ -5090,28 +5188,29 @@ export async function fetchEnglishBlueprint(
       return {
         id: snap.id,
         classId: (x.classId as AcademicClassId) || classId,
-        titleBn: x.titleBn || DEFAULT_SSC_ENGLISH_BLUEPRINT.titleBn,
-        titleEn: x.titleEn || DEFAULT_SSC_ENGLISH_BLUEPRINT.titleEn,
+        titleBn: x.titleBn || fallback.titleBn,
+        titleEn: x.titleEn || fallback.titleEn,
         paper1TotalMarks: x.paper1TotalMarks ?? 100,
         paper2TotalMarks: x.paper2TotalMarks ?? 100,
         sections: Array.isArray(x.sections)
           ? (x.sections as EnglishBlueprintSection[])
-          : DEFAULT_SSC_ENGLISH_BLUEPRINT.sections,
+          : fallback.sections,
         updatedBy: x.updatedBy || 'admin',
-        updatedAt: toIso(x.updatedAt) || DEFAULT_SSC_ENGLISH_BLUEPRINT.updatedAt,
+        updatedAt: toIso(x.updatedAt) || fallback.updatedAt,
       };
     }
   } catch {
     // Fallback cleanly to official NCTB default blueprint
   }
-  return DEFAULT_SSC_ENGLISH_BLUEPRINT;
+  return fallback;
 }
 
 export async function saveEnglishBlueprint(
   data: Omit<EnglishExamBlueprint, 'updatedAt' | 'updatedBy'>,
   actor: { uid: string; email: string }
 ) {
-  const id = data.id || `ssc-english-${data.classId}`;
+  const id =
+    data.id || (data.classId === 'hsc-2nd' ? 'hsc-english-hsc-2nd' : `ssc-english-${data.classId}`);
   const path = `english_blueprints/${id}`;
   try {
     await setDoc(
@@ -5185,9 +5284,10 @@ export async function fetchEnglishTasks(
         updatedAt: toIso(x.updatedAt),
       } as EnglishTaskItem;
     });
+    const allEngTasks = [...CLASS10_ENGLISH_TASKS_PACK, ...HSC2_ENGLISH_TASKS_PACK];
     if (!includeDrafts) {
       const seen = new Set(items.map((t) => t.id));
-      for (const t of CLASS10_ENGLISH_TASKS_PACK) {
+      for (const t of allEngTasks) {
         if (matchPack(t) && !seen.has(t.id)) {
           items.push(t);
           seen.add(t.id);
@@ -5197,7 +5297,7 @@ export async function fetchEnglishTasks(
     return items;
   } catch (error) {
     if (!includeDrafts) {
-      return CLASS10_ENGLISH_TASKS_PACK.filter(matchPack);
+      return [...CLASS10_ENGLISH_TASKS_PACK, ...HSC2_ENGLISH_TASKS_PACK].filter(matchPack);
     }
     handleFirestoreError(error, OperationType.LIST, path);
   }

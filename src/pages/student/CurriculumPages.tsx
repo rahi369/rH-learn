@@ -39,10 +39,13 @@ import { ALL_CLASS_OPTIONS } from '../../data/schoolCurriculumPack';
 import { loadOfflineStudyPack } from '../../services/offlineSyncService';
 import {
   academicYearToClassId,
+  formatBoardReferenceBadge,
   getExtrasState,
+  isHscClass,
   isJuniorClass,
   matchesStudentClassAndGroup,
   saveExtrasState,
+  toBengaliDigits,
 } from '../../services/studyExtrasService';
 import {
   AcademicClass,
@@ -1122,7 +1125,10 @@ export function BoardQuestionsPage() {
   const [yearFilter, setYearFilter] = useState<string>(searchParams.get('year') || 'all');
   const [classFilter, setClassFilter] = useState<string>('all');
   const [groupFilter, setGroupFilter] = useState<string>('all');
-  const [paperFilter, setPaperFilter] = useState<'all' | '1st Paper' | '2nd Paper'>('all');
+  const [paperFilter, setPaperFilter] = useState<'all' | '1st Paper' | '2nd Paper'>(() => {
+    const raw = searchParams.get('paper');
+    return raw === '1st Paper' || raw === '2nd Paper' ? raw : 'all';
+  });
   const [subjectFilter, setSubjectFilter] = useState<string>(searchParams.get('subject') || 'all');
   const [chapterFilter, setChapterFilter] = useState<string>(searchParams.get('chapter') || 'all');
   const [unitFilter, setUnitFilter] = useState<string>('all');
@@ -1249,7 +1255,8 @@ export function BoardQuestionsPage() {
             s,
             activeClassFilter,
             activeGroupFilter === 'all' ? 'all' : (activeGroupFilter as HscGroupId),
-            !profile && activeClassFilter === 'all'
+            !profile && activeClassFilter === 'all',
+            isHscClass(activeClassFilter)
           )
         ) {
           return false;
@@ -1331,8 +1338,9 @@ export function BoardQuestionsPage() {
     if (chapterFilter !== 'all') p.set('chapter', chapterFilter);
     if (boardFilter !== 'all') p.set('board', boardFilter);
     if (yearFilter !== 'all') p.set('year', yearFilter);
+    if (paperFilter !== 'all') p.set('paper', paperFilter);
     return p.toString();
-  }, [subjectFilter, chapterFilter, boardFilter, yearFilter]);
+  }, [subjectFilter, chapterFilter, boardFilter, yearFilter, paperFilter]);
 
   const handleToggleBoardBookmark = (qId: string) => {
     const extras = getExtrasState(firebaseUser?.uid);
@@ -1361,6 +1369,9 @@ export function BoardQuestionsPage() {
               </span>
               <span className="font-semibold text-[#203A32] dark:text-[#D8B878]">
                 {profile.academicYear}
+                {isHscClass(lockedClassId)
+                  ? t(' · ১ম ও ২য় পত্র সম্মিলিত', ' · 1st & 2nd Paper Combined')
+                  : ''}
                 {!isJuniorClass(lockedClassId) ? ` · ${lockedGroupId}` : ''}
               </span>
             </div>
@@ -1370,6 +1381,36 @@ export function BoardQuestionsPage() {
             >
               {t('প্রোফাইল দেখুন', 'Profile Settings')}
             </Link>
+          </div>
+        )}
+
+        {isHscClass(activeClassFilter) && (
+          <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#203A32]/5 dark:bg-[#D8B878]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+              <span className="font-bold text-[#203A32] dark:text-[#D8B878]">
+                {t('HSC ১০ বছরের বোর্ড কভারেজ (২০১৫–২০২৪)', 'HSC 10-Year Archive (2015–2024)')}
+              </span>
+              <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
+                {t(`${toBengaliDigits(visibleSubjects.length)}টি বই/পত্র`, `${visibleSubjects.length} books/papers`)}
+              </span>
+              <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
+                {t(`${toBengaliDigits(filtered.length)}টি বোর্ড প্রশ্ন`, `${filtered.length} board items`)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to={practiceLinkParams ? `/practice?source=board&${practiceLinkParams}` : '/practice?source=board'}
+                className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+              >
+                {t('Board MCQ প্র্যাকটিস', 'Practice Board MCQs')}
+              </Link>
+              <Link
+                to={practiceLinkParams ? `/cq?source=board&${practiceLinkParams}` : '/cq?source=board'}
+                className="px-3 py-1.5 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 bg-[#FFFFFF] dark:bg-[#17211D] text-xs font-semibold text-[#203A32] dark:text-[#D8B878]"
+              >
+                {t('Board CQ প্র্যাকটিস', 'Practice Board CQs')}
+              </Link>
+            </div>
           </div>
         )}
 
@@ -1735,10 +1776,16 @@ export function BoardQuestionsPage() {
                   className="px-3.5 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
                 >
                   {yearFilter !== 'all'
-                    ? t(`${yearFilter} সালের বোর্ড প্র্যাকটিস`, `Practice ${yearFilter} Board`)
+                    ? t(`${toBengaliDigits(yearFilter)} সালের Board MCQ`, `Practice ${yearFilter} MCQs`)
                     : boardFilter !== 'all'
-                    ? t(`${boardFilter} বোর্ড প্র্যাকটিস`, `Practice ${boardFilter}`)
-                    : t('১০ বছরের সম্মিলিত প্র্যাকটিস', '10-Year Combined Practice')}
+                    ? t(`${boardFilter} বোর্ড MCQ`, `Practice ${boardFilter} MCQs`)
+                    : t('১০ বছরের Board MCQ প্র্যাকটিস', '10-Year Board MCQ Practice')}
+                </Link>
+                <Link
+                  to={practiceLinkParams ? `/cq?source=board&${practiceLinkParams}` : '/cq?source=board'}
+                  className="px-3.5 py-2 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 text-xs font-semibold text-[#203A32] dark:text-[#D8B878]"
+                >
+                  {t('১০ বছরের Board CQ প্র্যাকটিস', '10-Year Board CQ Practice')}
                 </Link>
                 <Link
                   to={
@@ -1746,7 +1793,7 @@ export function BoardQuestionsPage() {
                       ? `/custom-exam?mode=board_10yr&${practiceLinkParams}`
                       : '/custom-exam?mode=board_10yr'
                   }
-                  className="px-3.5 py-2 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 text-xs font-semibold text-[#203A32] dark:text-[#D8B878]"
+                  className="px-3.5 py-2 rounded-lg border border-[#202824]/20 dark:border-white/20 text-xs font-semibold"
                 >
                   {t('বোর্ড টাইমড মক টেস্ট', 'Timed Board Mock Test')}
                 </Link>
@@ -1768,6 +1815,7 @@ export function BoardQuestionsPage() {
             {filtered.slice(0, visibleCount).map((q) => {
               const subj = subjectMap.get(q.subjectId);
               const isSaved = bookmarkedBoardIds.includes(q.id);
+              const refBadge = formatBoardReferenceBadge(q.source, lang, subj?.paper, q.board, q.year);
               return (
                 <article
                   key={q.id}
@@ -1775,10 +1823,16 @@ export function BoardQuestionsPage() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#315B4D] dark:text-[#D8B878]">
                     <div className="flex flex-wrap items-center gap-2 font-semibold">
-                      <span>{q.board} Board</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">{q.year}</span>
-                      <span aria-hidden="true">·</span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${
+                          refBadge.hasExactBoardYear
+                            ? 'bg-[#203A32]/10 border-[#203A32]/25 text-[#203A32] dark:bg-[#D8B878]/15 dark:border-[#D8B878]/30 dark:text-[#D8B878]'
+                            : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-700/40 dark:text-amber-200'
+                        }`}
+                      >
+                        <Landmark className="w-3 h-3" aria-hidden="true" />
+                        <span>{refBadge.text}</span>
+                      </span>
                       <span>{subj ? (lang === 'bn' ? subj.nameBn : subj.nameEn) : q.subjectId}</span>
                       <span aria-hidden="true">·</span>
                       <span>{q.questionType.toUpperCase()}</span>

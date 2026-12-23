@@ -25,15 +25,17 @@ if (typeof window !== 'undefined') {
     window.__deferredPWAInstallPrompt = null;
   });
 
-  registerSW({
-    immediate: true,
-    onRegisteredSW() {
-      // Service worker active for Home Screen installation & offline study caching
-    },
-    onRegisterError() {
-      // Ignore registration error in unsupported contexts
-    },
-  });
+  if (import.meta.env.PROD) {
+    registerSW({
+      immediate: true,
+      onRegisteredSW() {
+        // Service worker active for Home Screen installation & offline study caching
+      },
+      onRegisterError() {
+        // Ignore registration error in unsupported contexts
+      },
+    });
+  }
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -620,6 +620,78 @@ export function DashboardPage() {
           </section>
         )}
 
+        {/* Class 12 / HSC 2nd Year Complete Preparation Hub */}
+        {studentClassId === 'hsc-2nd' && (
+          <section className="rounded-xl border border-[#203A32]/25 dark:border-[#D8B878]/35 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h3 className="font-display text-base font-bold">
+                  {t('Class 12 (HSC ২য় বর্ষ) পূর্ণাঙ্গ প্রস্তুতি হাব', 'Class 12 (HSC 2nd Year) Preparation Hub')}
+                </h3>
+                <p className="text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                  {t(
+                    'বিজ্ঞান, মানবিক ও ব্যবসায় শিক্ষার ১৯টি বই, HSC English ১ম ও ২য় পত্র, বোর্ড প্রশ্ন ও বিশ্ববিদ্যালয় ভর্তি প্রস্তুতি।',
+                    'All 19 NCTB HSC 2nd Year books, English Paper 1 & 2 studio, Board bank & University Admission prep.'
+                  )}
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-md bg-[#203A32]/10 dark:bg-[#D8B878]/15 text-[11px] font-mono font-semibold text-[#203A32] dark:text-[#D8B878]">
+                HSC 2ND YEAR
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <Link
+                to="/english-hsc"
+                className="p-3.5 rounded-lg border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 hover:border-[#203A32] dark:hover:border-[#D8B878] transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{t('HSC English Studio', 'HSC English Studio')}</p>
+                  <p className="text-[11px] text-[#202824]/65 dark:text-[#F2EFE9]/65 truncate">
+                    {t('প্যাসেজ, ফ্লো-চার্ট, মডিফায়ার', 'Flow-chart, Modifiers & Test')}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/admission"
+                className="p-3.5 rounded-lg border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 hover:border-[#203A32] dark:hover:border-[#D8B878] transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{t('বিশ্ববিদ্যালয় ভর্তি প্রস্তুতি', 'Admission Prep Hub')}</p>
+                  <p className="text-[11px] text-[#202824]/65 dark:text-[#F2EFE9]/65 truncate">
+                    {t('Engineering, Public & GST', 'Engineering, Public & GST')}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/board-questions"
+                className="p-3.5 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 hover:border-[#203A32] dark:hover:border-[#D8B878] transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{t('HSC বোর্ড প্রশ্ন ব্যাংক', 'HSC Board Archive')}</p>
+                  <p className="text-[11px] text-[#202824]/65 dark:text-[#F2EFE9]/65 truncate">
+                    {t('বোর্ড, সাল ও বিষয় ফিল্টার', 'Filter by Board, Year & Subject')}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/exams"
+                className="p-3.5 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#F7F5F0]/70 dark:bg-[#101714]/70 hover:border-[#203A32] dark:hover:border-[#D8B878] transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{t('HSC মডেল ও টেস্ট পরীক্ষা', 'HSC Model Tests')}</p>
+                  <p className="text-[11px] text-[#202824]/65 dark:text-[#F2EFE9]/65 truncate">
+                    {t('প্রি-টেস্ট, টেস্ট ও পূর্ণ সিলেবাস', 'Pre-Test, Test & Full Syllabus')}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
+          </section>
+        )}
+
         {/* Weak-Topic & Spaced Revision Queue */}
         {firebaseUser && (weakSubjectStats.length > 0 || totalWrongQueued > 0 || dueSpacedFlashcardsCount > 0) && (
           <section className="rounded-xl border border-amber-500/25 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3">

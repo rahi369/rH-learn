@@ -25,6 +25,10 @@ import {
   SSC_ENGLISH_SECTION_META,
 } from '../../data/class10/class10EnglishBank';
 import {
+  DEFAULT_HSC2_ENGLISH_BLUEPRINT,
+  HSC2_ENGLISH_SECTION_META,
+} from '../../data/hsc2/hsc2EnglishBank';
+import {
   fetchEnglishBlueprint,
   fetchEnglishTasks,
 } from '../../services/firestoreService';
@@ -39,11 +43,18 @@ function countWords(text: string): number {
   return clean ? clean.split(/\s+/).length : 0;
 }
 
-export function SscEnglishPage() {
+export function SscEnglishPage({
+  targetClassId = 'class-10',
+}: {
+  targetClassId?: 'class-10' | 'hsc-2nd';
+}) {
   const { t, lang } = useLanguage();
+  const isHsc = targetClassId === 'hsc-2nd';
+  const defaultBlueprint = isHsc ? DEFAULT_HSC2_ENGLISH_BLUEPRINT : DEFAULT_SSC_ENGLISH_BLUEPRINT;
+  const sectionMetaMap = isHsc ? HSC2_ENGLISH_SECTION_META : SSC_ENGLISH_SECTION_META;
 
   const [loading, setLoading] = useState(true);
-  const [blueprint, setBlueprint] = useState<EnglishExamBlueprint>(DEFAULT_SSC_ENGLISH_BLUEPRINT);
+  const [blueprint, setBlueprint] = useState<EnglishExamBlueprint>(defaultBlueprint);
   const [tasks, setTasks] = useState<EnglishTaskItem[]>([]);
 
   const [activePaper, setActivePaper] = useState<'1st Paper' | '2nd Paper'>('1st Paper');
@@ -68,14 +79,14 @@ export function SscEnglishPage() {
       setLoading(true);
       try {
         const [bp, list] = await Promise.all([
-          fetchEnglishBlueprint('class-10'),
-          fetchEnglishTasks({ classId: 'class-10' }),
+          fetchEnglishBlueprint(targetClassId),
+          fetchEnglishTasks({ classId: targetClassId }),
         ]);
         if (!active) return;
         setBlueprint(bp);
         setTasks(list.filter((item) => item.isPublished));
       } catch (err) {
-        console.error('Failed to load SSC English Studio:', err);
+        console.error('Failed to load English Studio:', err);
       } finally {
         if (active) setLoading(false);
       }
@@ -84,7 +95,7 @@ export function SscEnglishPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [targetClassId]);
 
   const paperSections = useMemo(
     () =>
@@ -199,18 +210,29 @@ export function SscEnglishPage() {
 
   return (
     <StudentLayout
-      title={t('SSC English Studio (১ম ও ২য় পত্র)', 'SSC English Studio (Paper 1 & 2)')}
-      subtitle={t(
-        'NCTB SSC পরীক্ষার ১৯টি ইংরেজি সেকশন — প্যাসেজ, গ্রামার ও রাইটিং প্র্যাকটিস ও টাইমড টেস্ট',
-        'All 19 NCTB SSC English sections: passages, grammar drills, writing tasks & timed tests'
-      )}
+      title={
+        isHsc
+          ? t('HSC English Studio (দ্বাদশ শ্রেণি — ১ম ও ২য় পত্র)', 'HSC English Studio (Class 12 — Paper 1 & 2)')
+          : t('SSC English Studio (১ম ও ২য় পত্র)', 'SSC English Studio (Paper 1 & 2)')
+      }
+      subtitle={
+        isHsc
+          ? t(
+              'NCTB HSC ২য় বর্ষের ১৯টি ইংরেজি সেকশন — প্যাসেজ, ফ্লো-চার্ট, মডিফায়ার, ন্যারেশন ও রাইটিং প্র্যাকটিস',
+              'All 19 NCTB HSC Class 12 English sections: passages, flow-charts, modifiers, narration & writing'
+            )
+          : t(
+              'NCTB SSC পরীক্ষার ১৯টি ইংরেজি সেকশন — প্যাসেজ, গ্রামার ও রাইটিং প্র্যাকটিস ও টাইমড টেস্ট',
+              'All 19 NCTB SSC English sections: passages, grammar drills, writing tasks & timed tests'
+            )
+      }
     >
       <div className="space-y-6">
         {/* Top Controls & Paper Switcher */}
         <section className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
-              to="/subjects/c10-english"
+              to={isHsc ? '/subjects/english-2nd' : '/subjects/c10-english'}
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#203A32] dark:text-[#D8B878] hover:underline"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
@@ -385,7 +407,9 @@ export function SscEnglishPage() {
           <section className="rounded-xl border border-emerald-700/30 bg-emerald-700/10 p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
               <h2 className="font-display text-base font-bold text-emerald-900 dark:text-emerald-200">
-                {t('SSC English টেস্ট জমা সম্পন্ন', 'SSC English Timed Test Submitted')}
+                {isHsc
+                  ? t('HSC English টেস্ট জমা সম্পন্ন', 'HSC English Timed Test Submitted')
+                  : t('SSC English টেস্ট জমা সম্পন্ন', 'SSC English Timed Test Submitted')}
               </h2>
               <p className="text-xs sm:text-sm text-[#202824]/85 dark:text-[#F2EFE9]/85">
                 {testScoreSummary.totalGradable > 0
@@ -432,7 +456,7 @@ export function SscEnglishPage() {
         ) : (
           <div className="space-y-5">
             {filteredTasks.map((task) => {
-              const meta = SSC_ENGLISH_SECTION_META[task.sectionType];
+              const meta = sectionMetaMap[task.sectionType];
               const isModelShown =
                 studyMode === 'test' ? testSubmitted : revealedTaskIds.has(task.id);
               const draftText = textAnswers[task.id] || '';
@@ -617,7 +641,7 @@ export function SscEnglishPage() {
                         onClick={() =>
                           setAskAiPayload({
                             questionText: `${task.title}\n\n${task.passageText ? task.passageText + '\n\n' : ''}${task.prompt}${draftText ? `\n\nStudent Draft:\n${draftText}` : ''}`,
-                            subject: 'SSC English (Class 10)',
+                            subject: isHsc ? 'HSC English (Class 12)' : 'SSC English (Class 10)',
                             contextType: 'lesson',
                           })
                         }

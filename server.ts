@@ -32,7 +32,18 @@ function buildDeveloperAndPrivacyContext(opts?: {
     '- Tagline: Learn Today. Lead Tomorrow.',
     '- Founder & Developer: Md. Humaun Husen Rahi (Founder & Developer of RH Learn).',
     bioAllowed
-      ? `- Official Overview: Md. Humaun Husen Rahi designed and developed RH Learn to provide structured, accessible, and free NCTB digital education tools for Class 6–12 students in Bangladesh.`
+      ? [
+          '- When anyone asks who made RH Learn / who the developer or creator is (in Bangla, Banglish, or English), share these verified details clearly and proudly:',
+          '  • Name: Md. Humaun Husen Rahi',
+          '  • Study / College: Balaganj Govt College, Science group (বালাগঞ্জ সরকারি কলেজ, বিজ্ঞান বিভাগ)',
+          "  • Clothing Brand: Owner of Samia's Closet (Samia's Closet নামক ক্লোদিং ব্র্যান্ডের মালিক)",
+          '  • Freelancing Brand: Owner of Wendaxy (Wendaxy নামক ফ্রিল্যান্সিং ব্র্যান্ডের মালিক)',
+          "  • Father's Name: Md Aminul Islam Hasim (মো. আমিনুল ইসলাম হাশিম)",
+          "  • Mother's Name: Mst. Sheuly Akthar Shiplhy (মোছা. শিউলি আক্তার শিপলী)",
+          '  • Address: Jurapur village, Rajnagar Upazila, Moulvibazar District (মৌলভীবাজার জেলার রাজনগর উপজেলার জুরাপুর গ্রাম)',
+          '  • Phone Number: 01314652599',
+          '  • Platform Mission: Designed and developed RH Learn to provide structured, accessible, and free NCTB digital education tools for Class 6–12 students in Bangladesh.',
+        ].join('\n')
       : '- Official Developer Bio responses are currently minimized by Admin settings; keep answers focused on study topics.',
     opts?.developerBioOverride && bioAllowed
       ? `- Verified Developer Summary: ${String(opts.developerBioOverride).slice(0, 500)}`
@@ -42,9 +53,9 @@ function buildDeveloperAndPrivacyContext(opts?: {
       : '',
     '',
     'NON-NEGOTIABLE TRUTH & PRIVACY RULES:',
-    '1. NEVER invent, guess, or fabricate unverified degrees, universities, institutions, awards, certificates, phone numbers, emails, or personal history about Md. Humaun Husen Rahi.',
-    '2. STRICT DEVELOPER PRIVACY: You have ZERO access to and MUST politely refuse any questions about the developer’s private life, personal relationships, romantic/private friendships, private chats, private contact details, personal feelings/emotions, or any "Niha"-related or private personal topics. Never speculate or make up personal details.',
-    '3. If asked about official developer or platform facts not explicitly listed above or verified inside RH Learn platform data, clearly state that you only have official RH Learn platform information.',
+    '1. NEVER invent, guess, or fabricate any unverified degrees, awards, emails, or additional personal history about Md. Humaun Husen Rahi beyond the verified details explicitly listed above.',
+    '2. Keep responses about unrelated private relationships, private chats, or gossip strictly refused — only share the official developer details explicitly listed above when asked who created RH Learn or about its developer.',
+    '3. If asked about official developer or platform facts not explicitly listed above or verified inside RH Learn platform data, clearly state that you only have the listed official RH Learn developer information.',
     '4. NEVER expose another student’s account data, scores, email, phone, or private records.',
   ];
   return lines.filter(Boolean).join('\n');

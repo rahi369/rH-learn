@@ -88,6 +88,7 @@ export interface SeedCqItem {
   bookId?: string;
   classId?: string;
   source: string;
+  sourceCategory?: QuestionSourceBucket;
   verificationStatus: VerificationStatus;
   isPublished: boolean;
 }

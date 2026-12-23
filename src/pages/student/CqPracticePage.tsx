@@ -23,6 +23,11 @@ import { ReportIssueModal } from '../../components/ReportIssueModal';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { ALL_CLASS_OPTIONS } from '../../data/schoolCurriculumPack';
+import {
+  ALL_BANGLADESH_BOARDS,
+  LAST_TEN_YEARS,
+  parseBoardAndYearFromSource,
+} from '../../data/tenYearBoardMcqPack';
 import { postAiJson } from '../../services/aiClient';
 import {
   fetchChapters,
@@ -34,7 +39,9 @@ import {
 import {
   academicYearToClassId,
   classifyQuestionSource,
+  formatBoardReferenceBadge,
   getExtrasState,
+  isHscClass,
   isJuniorClass,
   matchesStudentClassAndGroup,
   QuestionSourceCategory,
@@ -74,7 +81,18 @@ export function CqPracticePage() {
   const [classFilter, setClassFilter] = useState<string>('all');
   const [groupFilter, setGroupFilter] = useState<HscGroupId | 'all'>('all');
   const [showAllYears, setShowAllYears] = useState(false);
-  const [sourceFilter, setSourceFilter] = useState<QuestionSourceCategory>('all');
+  const initialSourceParam = searchParams.get('source') as QuestionSourceCategory | null;
+  const [sourceFilter, setSourceFilter] = useState<QuestionSourceCategory>(
+    searchParams.get('board') || searchParams.get('year')
+      ? 'board'
+      : initialSourceParam || 'all'
+  );
+  const [boardFilter, setBoardFilter] = useState<string>(searchParams.get('board') || 'all');
+  const [yearFilter, setYearFilter] = useState<string>(searchParams.get('year') || 'all');
+  const [paperFilter, setPaperFilter] = useState<'all' | '1st Paper' | '2nd Paper'>(() => {
+    const raw = searchParams.get('paper');
+    return raw === '1st Paper' || raw === '2nd Paper' ? raw : 'all';
+  });
   const [selectedSubject, setSelectedSubject] = useState<string>(searchParams.get('subject') || 'all');
   const [selectedChapter, setSelectedChapter] = useState<string>(searchParams.get('chapter') || 'all');
   const [activeCqIndex, setActiveCqIndex] = useState(0);
@@ -179,15 +197,24 @@ export function CqPracticePage() {
 
   const visibleSubjects = useMemo(
     () =>
-      subjects.filter((s) =>
-        matchesStudentClassAndGroup(
-          s,
-          activeClassFilter,
-          activeGroupFilter,
-          !profile && (showAllYears || activeClassFilter === 'all')
-        )
-      ),
-    [subjects, activeClassFilter, activeGroupFilter, showAllYears, profile]
+      subjects.filter((s) => {
+        if (
+          !matchesStudentClassAndGroup(
+            s,
+            activeClassFilter,
+            activeGroupFilter,
+            !profile && (showAllYears || activeClassFilter === 'all'),
+            isHscClass(activeClassFilter)
+          )
+        ) {
+          return false;
+        }
+        if (paperFilter !== 'all' && s.paper !== paperFilter) {
+          return false;
+        }
+        return true;
+      }),
+    [subjects, activeClassFilter, activeGroupFilter, showAllYears, profile, paperFilter]
   );
 
   const visibleSubjectIdSet = useMemo(
@@ -231,14 +258,31 @@ export function CqPracticePage() {
       if (sourceFilter !== 'all' && classifyQuestionSource(q.source, q.sourceCategory) !== sourceFilter) {
         return false;
       }
+      if (boardFilter !== 'all' || yearFilter !== 'all') {
+        const parsed = parseBoardAndYearFromSource(q.source);
+        if (boardFilter !== 'all' && parsed.board !== boardFilter) return false;
+        if (yearFilter !== 'all' && String(parsed.year || '') !== yearFilter) return false;
+      }
       return true;
     });
-  }, [cqs, selectedSubject, selectedChapter, visibleSubjectIdSet, activeClassFilter, activeGroupFilter, showAllYears, profile, sourceFilter]);
+  }, [
+    cqs,
+    selectedSubject,
+    selectedChapter,
+    visibleSubjectIdSet,
+    activeClassFilter,
+    activeGroupFilter,
+    showAllYears,
+    profile,
+    sourceFilter,
+    boardFilter,
+    yearFilter,
+  ]);
 
   useEffect(() => {
     setActiveCqIndex(0);
     setShowModelAnswers(false);
-  }, [selectedSubject, selectedChapter, sourceFilter, classFilter, groupFilter, showAllYears]);
+  }, [selectedSubject, selectedChapter, sourceFilter, boardFilter, yearFilter, paperFilter, classFilter, groupFilter, showAllYears]);
 
   const activeCq = filteredCqs[activeCqIndex];
 
@@ -556,6 +600,23 @@ export function CqPracticePage() {
         )}
 
         <div className="flex flex-wrap items-center gap-3">
+          {(isHscClass(activeClassFilter) || activeClassFilter === 'all') && (
+            <select
+              value={paperFilter}
+              onChange={(e) => {
+                setPaperFilter(e.target.value as 'all' | '1st Paper' | '2nd Paper');
+                setSelectedSubject('all');
+                setSelectedChapter('all');
+              }}
+              aria-label={t('পত্র (১ম/২য় পত্র)', 'Paper (1st / 2nd Paper)')}
+              className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm font-medium"
+            >
+              <option value="all">{t('উভয় পত্র (১ম ও ২য়)', 'Both Papers (1st & 2nd)')}</option>
+              <option value="1st Paper">{t('১ম পত্র (1st Paper)', '1st Paper')}</option>
+              <option value="2nd Paper">{t('২য় পত্র (2nd Paper)', '2nd Paper')}</option>
+            </select>
+          )}
+
           <select
             value={selectedSubject}
             onChange={(e) => {
@@ -584,6 +645,40 @@ export function CqPracticePage() {
               <option key={c.id} value={c.id}>
                 {lang === 'bn' ? c.titleBn : c.titleEn}
               </option>
+            ))}
+          </select>
+
+          <select
+            value={boardFilter}
+            onChange={(e) => {
+              setBoardFilter(e.target.value);
+              if (e.target.value !== 'all' && sourceFilter === 'all') {
+                setSourceFilter('board');
+              }
+            }}
+            aria-label={t('শিক্ষা বোর্ড', 'Board')}
+            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+          >
+            <option value="all">{t('সকল ১১টি বোর্ড', 'All 11 Boards')}</option>
+            {ALL_BANGLADESH_BOARDS.map((b) => (
+              <option key={b} value={b}>{b} Board</option>
+            ))}
+          </select>
+
+          <select
+            value={yearFilter}
+            onChange={(e) => {
+              setYearFilter(e.target.value);
+              if (e.target.value !== 'all' && sourceFilter === 'all') {
+                setSourceFilter('board');
+              }
+            }}
+            aria-label={t('সাল (২০১৫–২০২৪)', 'Year (2015–2024)')}
+            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm font-mono"
+          >
+            <option value="all">{t('সকল ১০ বছর (২০১৫–২০২৪)', 'All 10 Years (2015–2024)')}</option>
+            {LAST_TEN_YEARS.map((yr) => (
+              <option key={yr} value={String(yr)}>{yr}</option>
             ))}
           </select>
 
@@ -619,6 +714,38 @@ export function CqPracticePage() {
               </button>
             </div>
           )}
+        </div>
+
+        {/* 10-Year Quick Chips */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setYearFilter('all')}
+            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors ${
+              yearFilter === 'all'
+                ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714]'
+                : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10'
+            }`}
+          >
+            {t('সব সাল', 'All')}
+          </button>
+          {LAST_TEN_YEARS.map((yr) => (
+            <button
+              key={yr}
+              type="button"
+              onClick={() => {
+                setYearFilter(String(yr));
+                if (sourceFilter === 'all') setSourceFilter('board');
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors ${
+                yearFilter === String(yr)
+                  ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714]'
+                  : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10 text-[#202824]/75 dark:text-[#F2EFE9]/75'
+              }`}
+            >
+              {yr}
+            </button>
+          ))}
         </div>
 
         {loading ? (
@@ -680,10 +807,28 @@ export function CqPracticePage() {
             {/* Stem & Parts */}
             <article className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#315B4D] dark:text-[#D8B878]">
-                <span className="font-semibold">
-                  {sourceLabel(activeCq)} · {activeCq.source} · {activeCq.verificationStatus === 'verified' ? t('যাচাইকৃত', 'Verified') : t('প্র্যাকটিস / পর্যালোচনাধীন', 'Practice')}
-                  {autoSaveStatus ? ` · ${autoSaveStatus}` : ''}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const cqSubj = subjectMap.get(activeCq.subjectId);
+                    const cqIsBoard = classifyQuestionSource(activeCq.source, activeCq.sourceCategory) === 'board';
+                    const cqRef = formatBoardReferenceBadge(activeCq.source, lang, cqSubj?.paper);
+                    return cqIsBoard ? (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${
+                          cqRef.hasExactBoardYear
+                            ? 'bg-[#203A32]/10 border-[#203A32]/25 text-[#203A32] dark:bg-[#D8B878]/15 dark:border-[#D8B878]/30 dark:text-[#D8B878]'
+                            : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-700/40 dark:text-amber-200'
+                        }`}
+                      >
+                        <span>{cqRef.text}</span>
+                      </span>
+                    ) : null;
+                  })()}
+                  <span className="font-semibold">
+                    {sourceLabel(activeCq)} · {activeCq.verificationStatus === 'verified' ? t('যাচাইকৃত', 'Verified') : t('প্র্যাকটিস / পর্যালোচনাধীন', 'Practice')}
+                    {autoSaveStatus ? ` · ${autoSaveStatus}` : ''}
+                  </span>
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {/* 25-Minute CQ Timer */}
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#202824]/10 dark:border-white/10 font-mono tabular-nums text-[#203A32] dark:text-[#D8B878]">

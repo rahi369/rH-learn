@@ -51,6 +51,8 @@ import {
   academicYearToClassId,
   awardStudySession,
   classifyQuestionSource,
+  formatBoardReferenceBadge,
+  isHscClass,
   isJuniorClass,
   matchesStudentClassAndGroup,
   QuestionSourceCategory,
@@ -100,6 +102,10 @@ export function McqPracticePage() {
   );
   const [boardFilter, setBoardFilter] = useState<string>(searchParams.get('board') || 'all');
   const [yearFilter, setYearFilter] = useState<string>(searchParams.get('year') || 'all');
+  const [paperFilter, setPaperFilter] = useState<'all' | '1st Paper' | '2nd Paper'>(() => {
+    const raw = searchParams.get('paper');
+    return raw === '1st Paper' || raw === '2nd Paper' ? raw : 'all';
+  });
   const [selectedSubject, setSelectedSubject] = useState<string>(
     searchParams.get('subject') || 'all'
   );
@@ -285,15 +291,24 @@ export function McqPracticePage() {
 
   const visibleSubjects = useMemo(
     () =>
-      subjects.filter((s) =>
-        matchesStudentClassAndGroup(
-          s,
-          activeClassFilter,
-          activeGroupFilter,
-          !profile && (showAllYears || activeClassFilter === 'all')
-        )
-      ),
-    [subjects, activeClassFilter, activeGroupFilter, showAllYears, profile]
+      subjects.filter((s) => {
+        if (
+          !matchesStudentClassAndGroup(
+            s,
+            activeClassFilter,
+            activeGroupFilter,
+            !profile && (showAllYears || activeClassFilter === 'all'),
+            isHscClass(activeClassFilter)
+          )
+        ) {
+          return false;
+        }
+        if (paperFilter !== 'all' && s.paper !== paperFilter) {
+          return false;
+        }
+        return true;
+      }),
+    [subjects, activeClassFilter, activeGroupFilter, showAllYears, profile, paperFilter]
   );
 
   const visibleSubjectIdSet = useMemo(
@@ -381,6 +396,7 @@ export function McqPracticePage() {
     sourceFilter,
     boardFilter,
     yearFilter,
+    paperFilter,
     selectedSubject,
     selectedChapter,
     difficulty,
@@ -825,6 +841,24 @@ export function McqPracticePage() {
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {(isHscClass(activeClassFilter) || activeClassFilter === 'all') && (
+              <select
+                value={paperFilter}
+                onChange={(e) => {
+                  setPaperFilter(e.target.value as 'all' | '1st Paper' | '2nd Paper');
+                  setSelectedSubject('all');
+                  setSelectedChapter('all');
+                  setSessionQuestions([]);
+                }}
+                aria-label={t('পত্র (১ম/২য় পত্র)', 'Paper (1st / 2nd Paper)')}
+                className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-medium"
+              >
+                <option value="all">{t('উভয় পত্র (১ম ও ২য় পত্র)', 'Both Papers (1st & 2nd)')}</option>
+                <option value="1st Paper">{t('শুধু ১ম পত্র (1st Paper)', '1st Paper Only')}</option>
+                <option value="2nd Paper">{t('শুধু ২য় পত্র (2nd Paper)', '2nd Paper Only')}</option>
+              </select>
+            )}
+
             <select
               value={selectedSubject}
               onChange={(e) => {
@@ -1177,16 +1211,32 @@ export function McqPracticePage() {
             <div className="space-y-3">
               {filteredQuestionsPool.slice(0, browseLimit).map((q, idx) => {
                 const isRevealed = revealedBrowseIds.has(q.id);
+                const qSubj = subjectMap.get(q.subjectId);
+                const qRef = formatBoardReferenceBadge(q.source, lang, qSubj?.paper);
+                const qIsBoard = classifyQuestionSource(q.source, q.sourceCategory) === 'board';
                 return (
                   <article
                     key={q.id}
                     className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-5 space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#315B4D] dark:text-[#D8B878]">
-                      <span className="font-mono">
-                        #{idx + 1} · {sourceLabel(q)} · {q.difficulty}
-                        {q.questionTypeTag ? ` · ${q.questionTypeTag}` : ''} · {q.source}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono">
+                          #{idx + 1} · {sourceLabel(q)} · {q.difficulty}
+                          {q.questionTypeTag ? ` · ${q.questionTypeTag}` : ''}
+                        </span>
+                        {qIsBoard && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                              qRef.hasExactBoardYear
+                                ? 'bg-[#203A32]/10 border-[#203A32]/25 text-[#203A32] dark:bg-[#D8B878]/15 dark:border-[#D8B878]/30 dark:text-[#D8B878]'
+                                : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-700/40 dark:text-amber-200'
+                            }`}
+                          >
+                            <span>[{qRef.text}]</span>
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
@@ -1477,10 +1527,31 @@ export function McqPracticePage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <h2 className="font-display text-base sm:text-lg font-semibold leading-relaxed">
-                {currentQuestion.questionText}
-              </h2>
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="font-display text-base sm:text-lg font-semibold leading-relaxed flex-1">
+                  {currentQuestion.questionText}
+                </h2>
+                {(() => {
+                  const qSubj = subjectMap.get(currentQuestion.subjectId);
+                  const qIsBoard =
+                    classifyQuestionSource(currentQuestion.source, currentQuestion.sourceCategory) ===
+                    'board';
+                  if (!qIsBoard) return null;
+                  const qRef = formatBoardReferenceBadge(currentQuestion.source, lang, qSubj?.paper);
+                  return (
+                    <span
+                      className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold ${
+                        qRef.hasExactBoardYear
+                          ? 'bg-[#203A32]/10 border-[#203A32]/25 text-[#203A32] dark:bg-[#D8B878]/15 dark:border-[#D8B878]/30 dark:text-[#D8B878]'
+                          : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-700/40 dark:text-amber-200'
+                      }`}
+                    >
+                      <span>{qRef.text}</span>
+                    </span>
+                  );
+                })()}
+              </div>
               <p className="text-[11px] font-mono text-[#202824]/55 dark:text-[#F2EFE9]/55">
                 {t('উৎস', 'Source')}: {currentQuestion.source}
               </p>

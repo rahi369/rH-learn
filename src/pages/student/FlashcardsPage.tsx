@@ -16,6 +16,7 @@ import { FormattedMathText } from '../../components/FormattedMathText';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { HSC_FLASHCARDS_PACK, HSC_SUBJECTS_PACK } from '../../data/hscCurriculumPack';
+import { HSC2_FLASHCARDS_PACK } from '../../data/hsc2/hsc2LessonsAndResources';
 import { SCHOOL_FLASHCARDS_PACK, SCHOOL_SUBJECTS_PACK } from '../../data/schoolCurriculumPack';
 import { postAiJson } from '../../services/aiClient';
 import {
@@ -31,7 +32,7 @@ import {
 import { FlashcardItem, HscGroupId } from '../../types';
 
 const MASTERED_STORAGE_KEY = 'rh_flashcards_mastered_v1';
-const COMBINED_FLASHCARDS = [...SCHOOL_FLASHCARDS_PACK, ...HSC_FLASHCARDS_PACK];
+const COMBINED_FLASHCARDS = [...SCHOOL_FLASHCARDS_PACK, ...HSC_FLASHCARDS_PACK, ...HSC2_FLASHCARDS_PACK];
 const COMBINED_SUBJECTS = [...SCHOOL_SUBJECTS_PACK, ...HSC_SUBJECTS_PACK];
 
 export function FlashcardsPage() {

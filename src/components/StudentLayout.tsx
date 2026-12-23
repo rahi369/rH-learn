@@ -137,6 +137,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
     profile?.accountRole === 'teacher' || adminRole === 'teacher' || adminRole === 'super_admin' || adminRole === 'admin';
   const activeClassId = profile ? profile.classId || academicYearToClassId(profile.academicYear) : '';
   const isClass10 = activeClassId === 'class-10';
+  const isHsc2nd = activeClassId === 'hsc-2nd';
 
   const navSections = [
     {
@@ -144,8 +145,15 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
       items: [
         { path: '/dashboard', label: t('হোম / ড্যাশবোর্ড', 'Home / Dashboard'), icon: LayoutDashboard },
         { path: '/subjects', label: t('বিষয় ও লেসন', 'Subjects & Lessons'), icon: BookOpen },
+        { path: '/nctb-books', label: t('NCTB প্রদত্ত বই (ফ্রি PDF)', 'NCTB Free Books (PDF)'), icon: BookMarked },
         ...(isClass10
           ? [{ path: '/english-ssc', label: t('SSC English স্টুডিও', 'SSC English Studio'), icon: Sparkles }]
+          : []),
+        ...(isHsc2nd
+          ? [{ path: '/english-hsc', label: t('HSC English স্টুডিও', 'HSC English Studio'), icon: Sparkles }]
+          : []),
+        ...(activeClassId === 'hsc-2nd' || activeClassId === 'hsc-1st'
+          ? [{ path: '/admission', label: t('ভর্তি প্রস্তুতি (Admission)', 'Admission Prep Hub'), icon: GraduationCap }]
           : []),
         { path: '/study-planner', label: t('স্টাডি প্ল্যানার ও রুটিন', 'Study Planner & Routine'), icon: CalendarDays },
         { path: '/videos', label: t('ভিডিও ও অডিও লেসন', 'Video & Audio Lessons'), icon: Video },

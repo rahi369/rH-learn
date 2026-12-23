@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Bookmark,
   BookMarked,
@@ -40,6 +41,9 @@ import {
   HSC_RESOURCES_PACK,
   HSC_SUBJECTS_PACK,
 } from '../../data/hscCurriculumPack';
+import { HSC2_CHAPTERS_PACK } from '../../data/hsc2/hsc2BooksAndChapters';
+import { HSC2_MCQS_PACK } from '../../data/hsc2/hsc2QuestionBank';
+import { HSC2_LESSONS_PACK, HSC2_RESOURCES_PACK } from '../../data/hsc2/hsc2LessonsAndResources';
 import {
   enqueueOfflineAction,
   listCachedOfflineClassIds,
@@ -138,7 +142,7 @@ export function LibraryPage() {
         const resolvedRes =
           resList.length > 0
             ? resList
-            : ([...SCHOOL_RESOURCES_PACK, ...HSC_RESOURCES_PACK] as LibraryResource[]);
+            : ([...SCHOOL_RESOURCES_PACK, ...HSC_RESOURCES_PACK, ...HSC2_RESOURCES_PACK] as LibraryResource[]);
         const resolvedSubs =
           subList.length > 0
             ? subList
@@ -159,7 +163,7 @@ export function LibraryPage() {
           setResources(cached.resources);
           setSubjects(cached.subjects);
         } else {
-          const fallbackRes = [...SCHOOL_RESOURCES_PACK, ...HSC_RESOURCES_PACK] as LibraryResource[];
+          const fallbackRes = [...SCHOOL_RESOURCES_PACK, ...HSC_RESOURCES_PACK, ...HSC2_RESOURCES_PACK] as LibraryResource[];
           const fallbackSub = [...SCHOOL_SUBJECTS_PACK, ...HSC_SUBJECTS_PACK] as Subject[];
           setResources(fallbackRes);
           setSubjects(fallbackSub);
@@ -355,10 +359,10 @@ export function LibraryPage() {
     try {
       const [allSubs, allChs, allLessons, allRes, allMcqs] = await Promise.all([
         fetchSubjects(false).catch(() => [...SCHOOL_SUBJECTS_PACK, ...HSC_SUBJECTS_PACK] as Subject[]),
-        fetchChapters(undefined, false).catch(() => [...SCHOOL_CHAPTERS_PACK, ...HSC_CHAPTERS_PACK]),
-        fetchLessons(undefined, false).catch(() => [...SCHOOL_LESSONS_PACK, ...HSC_LESSONS_PACK]),
-        fetchLibraryResources(undefined, false).catch(() => [...SCHOOL_RESOURCES_PACK, ...HSC_RESOURCES_PACK]),
-        fetchMcqQuestions({ includeDrafts: false }).catch(() => [...SCHOOL_MCQS_PACK, ...HSC_MCQS_PACK]),
+        fetchChapters(undefined, false).catch(() => [...SCHOOL_CHAPTERS_PACK, ...HSC_CHAPTERS_PACK, ...HSC2_CHAPTERS_PACK]),
+        fetchLessons(undefined, false).catch(() => [...SCHOOL_LESSONS_PACK, ...HSC_LESSONS_PACK, ...HSC2_LESSONS_PACK]),
+        fetchLibraryResources(undefined, false).catch(() => [...SCHOOL_RESOURCES_PACK, ...HSC_RESOURCES_PACK, ...HSC2_RESOURCES_PACK]),
+        fetchMcqQuestions({ includeDrafts: false }).catch(() => [...SCHOOL_MCQS_PACK, ...HSC_MCQS_PACK, ...HSC2_MCQS_PACK]),
       ]);
 
       const resolvedGroup =
@@ -370,13 +374,13 @@ export function LibraryPage() {
       const classSubs = (allSubs.length > 0 ? allSubs : [...SCHOOL_SUBJECTS_PACK, ...HSC_SUBJECTS_PACK] as Subject[])
         .filter((s) => matchesStudentClassAndGroup(s, targetClassId, resolvedGroup, false));
       const subIdSet = new Set(classSubs.map((s) => s.id));
-      const classChs = (allChs.length > 0 ? allChs : [...SCHOOL_CHAPTERS_PACK, ...HSC_CHAPTERS_PACK])
+      const classChs = (allChs.length > 0 ? allChs : [...SCHOOL_CHAPTERS_PACK, ...HSC_CHAPTERS_PACK, ...HSC2_CHAPTERS_PACK])
         .filter((c) => subIdSet.has(c.subjectId));
-      const classLessons = (allLessons.length > 0 ? allLessons : [...SCHOOL_LESSONS_PACK, ...HSC_LESSONS_PACK])
+      const classLessons = (allLessons.length > 0 ? allLessons : [...SCHOOL_LESSONS_PACK, ...HSC_LESSONS_PACK, ...HSC2_LESSONS_PACK])
         .filter((l) => subIdSet.has(l.subjectId));
-      const classRes = (allRes.length > 0 ? allRes : [...SCHOOL_RESOURCES_PACK, ...HSC_RESOURCES_PACK])
+      const classRes = (allRes.length > 0 ? allRes : [...SCHOOL_RESOURCES_PACK, ...HSC_RESOURCES_PACK, ...HSC2_RESOURCES_PACK])
         .filter((r) => subIdSet.has(r.subjectId));
-      const classMcqs = (allMcqs.length > 0 ? allMcqs : [...SCHOOL_MCQS_PACK, ...HSC_MCQS_PACK])
+      const classMcqs = (allMcqs.length > 0 ? allMcqs : [...SCHOOL_MCQS_PACK, ...HSC_MCQS_PACK, ...HSC2_MCQS_PACK])
         .filter((m) => subIdSet.has(m.subjectId));
 
       saveOfflineStudyPack({
@@ -411,6 +415,30 @@ export function LibraryPage() {
       )}
     >
       <div className="space-y-6">
+        <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#203A32]/5 dark:bg-[#D8B878]/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs sm:text-sm font-semibold text-[#202824] dark:text-[#F2EFE9]">
+              {t(
+                'NCTB প্রদত্ত বিনামূল্যের পাঠ্যবই (PDF) — ক্লাস ৬–১২',
+                'Official Free NCTB Textbooks (PDF) — Class 6–12'
+              )}
+            </p>
+            <p className="text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70">
+              {t(
+                'বিজ্ঞান, মানবিক, ব্যবসায় শিক্ষা, মাদ্রাসা (দাখিল/আলিম) ও কারিগরি (ভোকেশনাল) বোর্ডের সব অফিসিয়াল PDF লিংক',
+                'Science, Humanities, Business Studies, Madrasah & Technical stream official textbook PDFs'
+              )}
+            </p>
+          </div>
+          <Link
+            to="/nctb-books"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+          >
+            <BookMarked className="w-3.5 h-3.5" />
+            <span>{t('NCTB বই খুলুন', 'Open NCTB Books')}</span>
+          </Link>
+        </div>
+
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
