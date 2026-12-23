@@ -2,98 +2,32 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronRight,
   Landmark,
   Layers,
+  Lock,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Swords,
+  UserCheck,
   Wrench,
-  XCircle,
   Zap,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { PWAInstallButton } from '../components/PwaControls';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import { HscGroupId } from '../types';
-
-type PreviewTrackKey = 'class-8' | 'ssc' | 'hsc';
 
 export function LandingPage() {
   const { t } = useLanguage();
+  const { firebaseUser } = useAuth();
   const [selectedGroup, setSelectedGroup] = useState<HscGroupId>('science');
-  const [previewTrack, setPreviewTrack] = useState<PreviewTrackKey>('hsc');
-  const [selectedDemoOption, setSelectedDemoOption] = useState<number | null>(null);
-
-  const heroSamples: Record<
-    PreviewTrackKey,
-    {
-      tabLabel: string;
-      subjectLabel: string;
-      sourceTag: string;
-      question: string;
-      options: string[];
-      correctIndex: number;
-      explanation: string;
-    }
-  > = {
-    'class-8': {
-      tabLabel: t('৮ম শ্রেণি', 'Class 8'),
-      subjectLabel: t('গণিত · জ্যামিতি', 'Mathematics · Geometry'),
-      sourceTag: t('NCTB অনুশীলনী', 'NCTB Chapter Exercise'),
-      question: t(
-        'একটি সমবাহু ত্রিভুজের প্রতিটি অন্তঃকোণের মান কত ডিগ্রি?',
-        'What is the measure of each interior angle of an equilateral triangle?'
-      ),
-      options: ['30°', '45°', '60°', '90°'],
-      correctIndex: 2,
-      explanation: t(
-        'ত্রিভুজের তিন কোণের সমষ্টি ১৮০°। সমবাহু ত্রিভুজের তিন কোণ সমান বলে ১৮০° ÷ ৩ = ৬০°।',
-        'Sum of angles in a triangle is 180°. Since all three angles are equal: 180° / 3 = 60°.'
-      ),
-    },
-    ssc: {
-      tabLabel: t('SSC (৯ম–১০ম)', 'SSC (9–10)'),
-      subjectLabel: t('পদার্থবিজ্ঞান · বল', 'Physics · Force'),
-      sourceTag: t('ঢাকা বোর্ড ২০২৩', 'Dhaka Board 2023'),
-      question: t(
-        'আন্তর্জাতিক পদ্ধতিতে (SI) বলের একক কোনটি?',
-        'Which of the following is the SI unit of force?'
-      ),
-      options: [
-        t('জুল (Joule)', 'Joule (J)'),
-        t('নিউটন (Newton)', 'Newton (N)'),
-        t('ওয়াট (Watt)', 'Watt (W)'),
-        t('প্যাসকেল (Pascal)', 'Pascal (Pa)'),
-      ],
-      correctIndex: 1,
-      explanation: t(
-        'F = ma হতে বলের SI একক kg·m/s², যাকে নিউটন (N) বলা হয়।',
-        'From F = ma, the SI unit of force is kg·m/s², defined as Newton (N).'
-      ),
-    },
-    hsc: {
-      tabLabel: t('HSC (১১শ–১২শ)', 'HSC (11–12)'),
-      subjectLabel: t('পদার্থবিজ্ঞান ১ম পত্র · ভেক্টর', 'Physics 1st Paper · Vectors'),
-      sourceTag: t('রাজশাহী বোর্ড ২০২৪', 'Rajshahi Board 2024'),
-      question: t(
-        'যদি A = 2i + 3j এবং B = 4i - 2j হয়, তবে স্কেলার গুণন A · B এর মান কত?',
-        'If A = 2i + 3j and B = 4i - 2j, what is the dot product A · B?'
-      ),
-      options: ['0', '2', '6', '14'],
-      correctIndex: 1,
-      explanation: t(
-        'A · B = (2 × 4) + (3 × -2) = 8 - 6 = 2।',
-        'A · B = (2 × 4) + (3 × -2) = 8 - 6 = 2.'
-      ),
-    },
-  };
-
-  const activeSample = heroSamples[previewTrack];
 
   const groupTracks: Record<
     HscGroupId,
@@ -295,133 +229,125 @@ export function LandingPage() {
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
+                {firebaseUser ? (
+                  <>
+                    <Link
+                      to="/dashboard"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-xl bg-[#1B3B31] text-white hover:bg-[#2E5A4C] dark:bg-[#D8B878] dark:text-[#0C1411] dark:hover:bg-[#E4C98E] transition-colors min-h-[46px] whitespace-nowrap shrink-0"
+                    >
+                      <Zap className="w-4 h-4" aria-hidden="true" />
+                      <span>{t('ড্যাশবোর্ডে প্রবেশ করুন', 'Open Student Dashboard')}</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      to="/subjects"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-xl border border-[#1B3B31]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#131F1B] text-[#1B2420] dark:text-[#F2EFE9] hover:border-[#1B3B31]/40 dark:hover:border-[#D8B878]/50 transition-colors min-h-[46px] whitespace-nowrap shrink-0"
+                    >
+                      <BookOpen className="w-4 h-4 text-[#1B3B31] dark:text-[#D8B878]" aria-hidden="true" />
+                      <span>{t('আমার বিষয়সমূহ', 'My Subjects')}</span>
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      to="/login"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-xl bg-[#1B3B31] text-white hover:bg-[#2E5A4C] dark:bg-[#D8B878] dark:text-[#0C1411] dark:hover:bg-[#E4C98E] transition-colors min-h-[46px] whitespace-nowrap shrink-0"
+                    >
+                      <Lock className="w-4 h-4" aria-hidden="true" />
+                      <span>{t('লগইন করুন', 'Student Sign In')}</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      to="/register"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-xl border border-[#1B3B31]/20 dark:border-[#D8B878]/35 bg-[#FFFFFF] dark:bg-[#131F1B] text-[#1B2420] dark:text-[#F2EFE9] hover:border-[#1B3B31]/45 dark:hover:border-[#D8B878]/60 transition-colors min-h-[46px] whitespace-nowrap shrink-0"
+                    >
+                      <UserCheck className="w-4 h-4 text-[#1B3B31] dark:text-[#D8B878]" aria-hidden="true" />
+                      <span>{t('নতুন অ্যাকাউন্ট তৈরি করুন', 'Create Free Account')}</span>
+                    </Link>
+                  </>
+                )}
                 <Link
-                  to="/rapid-practice"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-lg bg-[#203A32] text-white hover:bg-[#315B4D] dark:bg-[#D8B878] dark:text-[#101714] dark:hover:bg-[#E4C98E] transition-colors min-h-[44px] whitespace-nowrap shrink-0"
+                  to="/about"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold rounded-xl border border-[#1B3B31]/15 dark:border-white/15 bg-[#FFFFFF]/80 dark:bg-[#131F1B]/80 text-[#1B2420] dark:text-[#F2EFE9] hover:border-[#1B3B31]/40 dark:hover:border-[#D8B878]/50 transition-colors min-h-[46px] whitespace-nowrap shrink-0"
                 >
-                  <Zap className="w-4 h-4" aria-hidden="true" />
-                  <span>{t('ফ্রি প্র্যাকটিস শুরু করুন', 'Start Free Practice')}</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
-                <Link
-                  to="/battle"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-[#202824] dark:text-[#F2EFE9] hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 transition-colors min-h-[44px] whitespace-nowrap shrink-0"
-                >
-                  <Swords className="w-4 h-4 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
-                  <span>{t('ব্যাটল রয়্যাল খেলুন', 'Play Battle Royale')}</span>
-                </Link>
-                <Link
-                  to="/ai-assistant"
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-[#202824] dark:text-[#F2EFE9] hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50 transition-colors min-h-[44px] whitespace-nowrap shrink-0"
-                >
-                  <Sparkles className="w-4 h-4 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
-                  <span>{t('AI টিউটর', 'AI Tutor')}</span>
+                  <Award className="w-4 h-4 text-[#1B3B31] dark:text-[#D8B878]" aria-hidden="true" />
+                  <span>{t('নির্মাতা ও পরিচিতি', 'About & Developer')}</span>
                 </Link>
                 <PWAInstallButton />
               </div>
             </div>
 
             <div className="lg:col-span-6 flex">
-              <div className="w-full rounded-2xl border border-[#1B3B31]/14 dark:border-[#D8B878]/20 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 backdrop-blur-xs shadow-lg shadow-[#1B3B31]/5 dark:shadow-black/30 p-5 sm:p-6 flex flex-col justify-between space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#202824]/10 dark:border-white/10">
+              <div className="w-full rounded-2xl border border-[#1B3B31]/14 dark:border-[#D8B878]/20 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 backdrop-blur-xs shadow-lg shadow-[#1B3B31]/5 dark:shadow-black/30 p-5 sm:p-7 flex flex-col justify-between space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#1B3B31]/10 dark:border-white/10">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#315B4D] dark:text-[#D8B878]">
-                      {t('লাইভ প্রশ্ন প্রিভিউ', 'Interactive Practice Preview')}
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#2E5A4C] dark:text-[#D8B878]">
+                      {firebaseUser
+                        ? t('ভেরিফাইড শিক্ষার্থী ওয়ার্কস্পেস', 'Verified Student Workspace')
+                        : t('সুরক্ষিত শিক্ষা প্রবেশাধিকার', 'Protected Student Access Gate')}
                     </p>
-                    <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65 mt-0.5">
-                      {activeSample.subjectLabel} · {activeSample.sourceTag}
+                    <p className="text-xs text-[#1B2420]/65 dark:text-[#F2EFE9]/65 mt-0.5">
+                      {t('NCTB শ্রেণি ৬ষ্ঠ–১২শ · বিজ্ঞান · মানবিক · ব্যবসায় শিক্ষা', 'NCTB Classes 6–12 · Science · Humanities · Business Studies')}
                     </p>
                   </div>
-                  <div className="inline-flex rounded-lg bg-[#F7F5F0] dark:bg-[#101714] p-1 border border-[#202824]/10 dark:border-white/10">
-                    {(['class-8', 'ssc', 'hsc'] as PreviewTrackKey[]).map((key) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          setPreviewTrack(key);
-                          setSelectedDemoOption(null);
-                        }}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                          previewTrack === key
-                            ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
-                            : 'text-[#202824]/70 dark:text-[#F2EFE9]/70 hover:text-[#202824] dark:hover:text-white'
-                        }`}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1B3B31] dark:text-[#D8B878]">
+                    {firebaseUser ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{firebaseUser ? t('সক্রিয় সেশন', 'Signed In') : t('লগইন আবশ্যক', 'Login Required')}</span>
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B2420] dark:text-[#F2EFE9]">
+                    {firebaseUser
+                      ? t('আপনার সম্পূর্ণ লার্নিং পোর্টাল আনলক রয়েছে', 'Your Complete Learning Portal Is Unlocked')
+                      : t('বই, অনুশীলন ও AI টিউটর আনলক করতে লগইন করুন', 'Sign In to Unlock Books, Practice & AI Tutor')}
+                  </h2>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
+                    {[
+                      t('৬ষ্ঠ–১২শ শ্রেণির NCTB পাঠ্যবই ও অধ্যায়', 'Class 6–12 NCTB Books & Chapters'),
+                      t('অধ্যায়ভিত্তিক MCQ, CQ ও মডেল টেস্ট', 'Chapter MCQ, CQ & Mock Exams'),
+                      t('লাইভ স্টাডি ব্যাটল ও লিডারবোর্ড', 'Live Study Battle & Leaderboard'),
+                      t('RH Learn AI টিউটর ও ডাউট সমাধান', 'RH Learn AI Tutor & Solver'),
+                      t('১০ বছরের বোর্ড প্রশ্ন ও ভিডিও লেসন', '10-Year Board Bank & Video Lessons'),
+                      t('যাচাইকৃত ডিজিটাল সার্টিফিকেট', 'Verified Digital Certificates'),
+                    ].map((item) => (
+                      <div
+                        key={item}
+                        className="flex items-center gap-2 rounded-xl border border-[#1B3B31]/10 dark:border-white/10 bg-[#F5F2EB]/70 dark:bg-[#0C1411]/70 px-3 py-2.5"
                       >
-                        {heroSamples[key].tabLabel}
-                      </button>
+                        {firebaseUser ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#2E5A4C] dark:text-[#D8B878] shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-[#1B3B31]/65 dark:text-[#D8B878]/80 shrink-0" aria-hidden="true" />
+                        )}
+                        <span className="text-[#1B2420]/85 dark:text-[#F2EFE9]/85 leading-snug">
+                          {item}
+                        </span>
+                      </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="space-y-4">
-                  <p className="font-display text-base sm:text-lg font-semibold leading-snug text-[#202824] dark:text-[#F2EFE9]">
-                    {activeSample.question}
-                  </p>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {activeSample.options.map((opt, idx) => {
-                      const answered = selectedDemoOption !== null;
-                      const isPicked = selectedDemoOption === idx;
-                      const isCorrect = idx === activeSample.correctIndex;
-                      let optionStyle =
-                        'border-[#202824]/12 dark:border-white/12 bg-[#F7F5F0]/60 dark:bg-[#101714]/60 hover:border-[#203A32]/40 dark:hover:border-[#D8B878]/50';
-                      if (answered) {
-                        if (isCorrect) {
-                          optionStyle =
-                            'border-emerald-600/60 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200';
-                        } else if (isPicked) {
-                          optionStyle =
-                            'border-red-500/60 bg-red-500/10 text-red-800 dark:text-red-200';
-                        } else {
-                          optionStyle =
-                            'border-[#202824]/10 dark:border-white/10 opacity-65';
-                        }
-                      }
-                      const letter = ['ক', 'খ', 'গ', 'ঘ'][idx];
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => setSelectedDemoOption(idx)}
-                          className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border text-left text-sm font-medium transition-colors min-h-[42px] ${optionStyle}`}
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-xs font-semibold opacity-70 shrink-0">
-                              {letter}.
-                            </span>
-                            <span className="truncate">{opt}</span>
-                          </span>
-                          {answered && isCorrect && (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          )}
-                          {answered && isPicked && !isCorrect && (
-                            <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {selectedDemoOption !== null && (
-                    <div className="rounded-lg border border-[#203A32]/20 dark:border-[#D8B878]/25 bg-[#F7F5F0] dark:bg-[#101714] px-3.5 py-2.5 text-xs leading-relaxed text-[#202824]/85 dark:text-[#F2EFE9]/85">
-                      <span className="font-semibold text-[#203A32] dark:text-[#D8B878] mr-1.5">
-                        {t('ব্যাখ্যা:', 'Explanation:')}
-                      </span>
-                      {activeSample.explanation}
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-[#202824]/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-4 font-mono tabular-nums text-[#202824]/70 dark:text-[#F2EFE9]/70">
+                <div className="pt-3 border-t border-[#1B3B31]/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-3 font-mono tabular-nums text-[#1B2420]/70 dark:text-[#F2EFE9]/70">
                     <span>{t('শ্রেণি: ৬ষ্ঠ–১২শ', 'Classes: 6–12')}</span>
-                    <span>{t('বোর্ড: ২০১৫–২০২৪', 'Boards: 2015–2024')}</span>
+                    <span>·</span>
+                    <span>{t('নির্মাতা: Md. Humaun Husen Rahi', 'By Md. Humaun Husen Rahi')}</span>
                   </div>
                   <Link
-                    to="/register"
-                    className="inline-flex items-center gap-1 font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                    to={firebaseUser ? '/dashboard' : '/register'}
+                    className="inline-flex items-center gap-1 font-semibold text-[#1B3B31] dark:text-[#D8B878] hover:underline"
                   >
-                    <span>{t('আপনার শ্রেণিতে শুরু করুন', 'Start in your class')}</span>
+                    <span>
+                      {firebaseUser
+                        ? t('এখনই শুরু করুন', 'Continue Studying')
+                        : t('বিনামূল্যে যোগ দিন', 'Join Free')}
+                    </span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -561,10 +487,10 @@ export function LandingPage() {
                     {t('Class 6–12 স্ট্রিক্ট ফিল্টারিং: নির্বাচিত শ্রেণি অনুযায়ী সব কন্টেন্ট প্রদর্শিত হয়', 'Strict Class 6–12 Filtering: Only your active class & group content is shown')}
                   </span>
                   <Link
-                    to="/subjects"
+                    to={firebaseUser ? '/subjects' : '/login?next=%2Fsubjects'}
                     className="font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline whitespace-nowrap"
                   >
-                    {t('সম্পূর্ণ তালিকা দেখুন', 'Explore curriculum')}
+                    {firebaseUser ? t('সম্পূর্ণ তালিকা দেখুন', 'Explore curriculum') : t('লগইন করে দেখুন', 'Sign in to explore')}
                   </Link>
                 </div>
               </div>
@@ -580,8 +506,8 @@ export function LandingPage() {
             </h2>
             <p className="text-sm sm:text-base text-[#202824]/75 dark:text-[#F2EFE9]/75">
               {t(
-                'অপ্রয়োজনীয় বিজ্ঞাপন বা বিভ্রান্তি ছাড়াই প্রতিটি শিক্ষার্থীর জন্য স্পষ্ট অনুশীলন পরিবেশ।',
-                'Focused study tools built without intrusive ads or unnecessary distractions.'
+                'লগইন করার পর সব শিক্ষা ফিচার আনলক হয় — অপ্রয়োজনীয় বিজ্ঞাপন ছাড়াই প্রতিটি শিক্ষার্থীর জন্য স্পষ্ট অনুশীলন পরিবেশ।',
+                'Sign in to unlock focused study tools built without intrusive ads or unnecessary distractions.'
               )}
             </p>
           </div>
@@ -589,17 +515,25 @@ export function LandingPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {practicePillars.map((pillar) => {
               const Icon = pillar.icon;
+              const targetUrl = firebaseUser
+                ? pillar.to
+                : `/login?next=${encodeURIComponent(pillar.to)}`;
               return (
                 <Link
                   key={pillar.index}
-                  to={pillar.to}
+                  to={targetUrl}
                   className="rounded-2xl border border-[#1B3B31]/12 dark:border-white/12 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 backdrop-blur-xs p-6 space-y-3 hover:border-[#1B3B31]/40 dark:hover:border-[#D8B878]/50 hover:shadow-md transition-all block"
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-medium text-[#315B4D] dark:text-[#D8B878]">
                       {pillar.index}
                     </span>
-                    <Icon className="w-5 h-5 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+                    <div className="flex items-center gap-1.5">
+                      {!firebaseUser && (
+                        <Lock className="w-3.5 h-3.5 text-[#1B2420]/45 dark:text-[#F2EFE9]/45" aria-hidden="true" />
+                      )}
+                      <Icon className="w-5 h-5 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+                    </div>
                   </div>
                   <h3 className="font-display text-lg font-semibold text-[#202824] dark:text-[#F2EFE9]">
                     {pillar.title}

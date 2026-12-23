@@ -27,13 +27,16 @@ import { HSC_LESSONS_PACK, HSC_RESOURCES_PACK, HSC_SUBJECTS_PACK } from '../../d
 import { ALL_CLASS_OPTIONS, SCHOOL_SUBJECTS_PACK } from '../../data/schoolCurriculumPack';
 import {
   createSupportTicket,
+  fetchAiAssistantConfig,
+  fetchDeveloperProfile,
   fetchPracticeSessions,
   fetchSubjectProgress,
   savePersonalNote,
 } from '../../services/firestoreService';
 import { academicYearToClassId, matchesStudentClassAndGroup } from '../../services/studyExtrasService';
 import { enqueueOfflineAction } from '../../services/offlineSyncService';
-import { AiChatMessage } from '../../types';
+import { DEFAULT_AI_ASSISTANT_CONFIG, DEFAULT_DEVELOPER_PROFILE } from '../../data/developerProfile';
+import { AiAssistantConfig, AiChatMessage, DeveloperProfileConfig } from '../../types';
 
 type AiToolTab = 'chat' | 'notes' | 'plan' | 'weakness';
 
@@ -58,6 +61,8 @@ export function AiAssistantPage() {
       : 'chat'
   );
   const [aiReady, setAiReady] = useState<boolean | null>(null);
+  const [aiConfig, setAiConfig] = useState<AiAssistantConfig>(DEFAULT_AI_ASSISTANT_CONFIG);
+  const [devProfile, setDevProfile] = useState<DeveloperProfileConfig>(DEFAULT_DEVELOPER_PROFILE);
   const [showLocalNotes, setShowLocalNotes] = useState(false);
 
   const studentClassId = academicYearToClassId(profile?.classId || profile?.academicYear);
@@ -132,6 +137,14 @@ export function AiAssistantPage() {
       .catch(() => {
         if (active) setAiReady(false);
       });
+    void Promise.all([
+      fetchAiAssistantConfig().catch(() => DEFAULT_AI_ASSISTANT_CONFIG),
+      fetchDeveloperProfile().catch(() => DEFAULT_DEVELOPER_PROFILE),
+    ]).then(([cfg, prof]) => {
+      if (!active) return;
+      setAiConfig(cfg);
+      setDevProfile(prof);
+    });
     return () => {
       active = false;
     };
@@ -140,18 +153,18 @@ export function AiAssistantPage() {
   const quickPrompts =
     lang === 'bn'
       ? [
+          'RH Learn ও এর নির্মাতা Md. Humaun Husen Rahi সম্পর্কে সংক্ষেপে জানাও',
           'এই MCQ-টি সমাধান করে দাও ও ভুল অপশন কেন ভুল বোঝাও',
           'একটি বোর্ড CQ (ক, খ, গ, ঘ) কাঠামো অনুযায়ী উত্তর লেখার কৌশল দেখাও',
           'ভেক্টরের ডট ও ক্রস গুণনের গাণিতিক প্রমাণ ধাপে ধাপে সমাধান করো',
-          'বুলিয়ান অ্যালজেবরায় ডি-মরগ্যানের উপপাদ্য সহজভাবে বুঝিয়ে দাও',
           'ত্রিকোণমিতি ও জ্যামিতির জরুরি সূত্রগুলোর সংক্ষিপ্ত রিভিশন নোট তৈরি করো',
           'আগামী ৭ দিনের জন্য আমার শ্রেণির দৈনিক ২ ঘণ্টার স্টাডি প্ল্যান বানিয়ে দাও',
         ]
       : [
+          'Tell me about RH Learn and its Founder Md. Humaun Husen Rahi',
           'Solve an MCQ step by step and explain why wrong choices fail',
           'Show how to structure a 10-mark Board CQ (Ka, Kha, Ga, Gha)',
           'Solve dot vs cross product math problems step by step',
-          'Clarify De Morgan theorems in Boolean algebra with truth table',
           'Create quick last-night revision notes for key formulas',
           'Build a 7-day 2hr/day study plan for my class syllabus',
         ];
@@ -211,6 +224,9 @@ export function AiAssistantPage() {
           classLevel: profile?.academicYear || studentClassId || 'Class 6–12',
           mode: chatMode,
           language: lang,
+          allowDeveloperBio: aiConfig.allowDeveloperBioResponses,
+          customNotes: aiConfig.customSystemNotes,
+          developerBioOverride: lang === 'bn' ? devProfile.shortBioBn : devProfile.shortBioEn,
           imageBase64: imgData || undefined,
           imageMimeType: imgData ? imgMime : undefined,
         },
@@ -413,13 +429,21 @@ export function AiAssistantPage() {
 
   return (
     <StudentLayout
-      title={t('RH Learn AI টিউটর ও ডাউট সলভার', 'RH Learn AI Tutor & Weakness Analyzer')}
+      title={lang === 'bn' ? aiConfig.assistantTitleBn : aiConfig.assistantTitleEn}
       subtitle={t(
-        'Class 6–12 লাইভ স্ট্রিমিং সমাধান, নোট মেকার, স্টাডি প্ল্যান ও দুর্বলতা বিশ্লেষণ — সম্পূর্ণ বিনামূল্যে',
-        'Live streaming Class 6–12 explanations, photo solver, note maker, and weakness analysis'
+        `Class 6–12 লাইভ স্ট্রিমিং সমাধান ও নোট মেকার · নির্মাতা: ${devProfile.developerName}`,
+        `Live streaming Class 6–12 explanations, solver & notes · Created by ${devProfile.developerName}`
       )}
     >
       <div className="space-y-4">
+        {!aiConfig.enabled && (
+          <div className="rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-900/20 p-4 text-xs text-amber-900 dark:text-amber-200">
+            {t(
+              'অ্যাডমিন সাময়িকভাবে AI চ্যাট সীমিত রেখেছেন। আপনি নিচের অফলাইন NCTB নোট ও লাইব্রেরি ব্যবহার করতে পারেন।',
+              'AI Assistant is temporarily paused by Admin. You can browse local NCTB notes and Library.'
+            )}
+          </div>
+        )}
         {aiReady === false && (
           <div className="rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-900/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
@@ -812,7 +836,7 @@ export function AiAssistantPage() {
 
                 <button
                   type="submit"
-                  disabled={sending || (!input.trim() && !imageDataUrl)}
+                  disabled={sending || !aiConfig.enabled || (!input.trim() && !imageDataUrl)}
                   className="inline-flex items-center justify-center gap-1.5 px-4 h-11 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-sm font-semibold disabled:opacity-50 shrink-0"
                 >
                   <Send className="w-4 h-4" aria-hidden="true" />

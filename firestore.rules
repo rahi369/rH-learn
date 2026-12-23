@@ -282,7 +282,7 @@ service cloud.firestore {
           'stem', 'partKa', 'partKha', 'partGa', 'partGha',
           'modelAnswerKa', 'modelAnswerKha', 'modelAnswerGa', 'modelAnswerGha',
           'markingGuideline', 'marksBreakdown', 'writingGuidelines', 'rubricCriteria',
-          'subjectId', 'chapterId', 'bookId', 'classId', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'
+          'subjectId', 'chapterId', 'bookId', 'classId', 'source', 'sourceCategory', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'
         ])
         && isValidString(data.stem, 5, 3000)
         && isValidString(data.partKa, 2, 600)
@@ -302,6 +302,7 @@ service cloud.firestore {
         && (!('bookId' in data) || isValidString(data.bookId, 0, 64))
         && (!('classId' in data) || isValidString(data.classId, 0, 64))
         && isValidString(data.source, 1, 180)
+        && (!('sourceCategory' in data) || data.sourceCategory in ['board', 'textbook', 'practice', 'college'])
         && data.verificationStatus in ['verified', 'pending', 'draft']
         && data.isPublished is bool
         && data.createdAt is timestamp
@@ -324,13 +325,14 @@ service cloud.firestore {
 
     function isValidBoardQuestion(data) {
       return data.keys().hasAll(['board', 'year', 'groupId', 'subjectId', 'questionType', 'content', 'source', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['board', 'year', 'classId', 'groupId', 'subjectId', 'chapterId', 'unitLabel', 'questionType', 'content', 'source', 'sourceCategory', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['board', 'year', 'classId', 'groupId', 'subjectId', 'chapterId', 'topicId', 'unitLabel', 'questionType', 'content', 'source', 'sourceCategory', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
         && isValidBoard(data.board)
         && data.year is int && data.year >= 2000 && data.year <= 2035
         && (!('classId' in data) || isValidString(data.classId, 0, 64))
         && isValidGroupId(data.groupId)
         && isValidId(data.subjectId)
         && (!('chapterId' in data) || isValidString(data.chapterId, 0, 64))
+        && (!('topicId' in data) || isValidString(data.topicId, 0, 64))
         && (!('unitLabel' in data) || isValidString(data.unitLabel, 0, 120))
         && data.questionType in ['mcq', 'cq']
         && isValidString(data.content, 5, 4000)
@@ -754,6 +756,86 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDeveloperProfile(data) {
+      return data.keys().hasAll([
+          'developerName', 'roleTitleBn', 'roleTitleEn', 'platformName', 'tagline',
+          'shortBioBn', 'shortBioEn', 'missionBn', 'missionEn', 'visionBn', 'visionEn',
+          'publicContactNoteBn', 'publicContactNoteEn', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'developerName', 'roleTitleBn', 'roleTitleEn', 'platformName', 'tagline',
+          'shortBioBn', 'shortBioEn', 'missionBn', 'missionEn', 'visionBn', 'visionEn',
+          'publicContactNoteBn', 'publicContactNoteEn', 'updatedBy', 'updatedAt'
+        ])
+        && isValidString(data.developerName, 2, 120)
+        && isValidString(data.roleTitleBn, 2, 160)
+        && isValidString(data.roleTitleEn, 2, 160)
+        && isValidString(data.platformName, 2, 80)
+        && isValidString(data.tagline, 2, 160)
+        && isValidString(data.shortBioBn, 0, 1200)
+        && isValidString(data.shortBioEn, 0, 1200)
+        && isValidString(data.missionBn, 0, 1200)
+        && isValidString(data.missionEn, 0, 1200)
+        && isValidString(data.visionBn, 0, 1200)
+        && isValidString(data.visionEn, 0, 1200)
+        && isValidString(data.publicContactNoteBn, 0, 500)
+        && isValidString(data.publicContactNoteEn, 0, 500)
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiConfig(data) {
+      return data.keys().hasAll([
+          'enabled', 'assistantTitleBn', 'assistantTitleEn',
+          'allowDeveloperBioResponses', 'strictPrivacyMode', 'customSystemNotes',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'enabled', 'assistantTitleBn', 'assistantTitleEn',
+          'allowDeveloperBioResponses', 'strictPrivacyMode', 'customSystemNotes',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.enabled is bool
+        && isValidString(data.assistantTitleBn, 2, 120)
+        && isValidString(data.assistantTitleEn, 2, 120)
+        && data.allowDeveloperBioResponses is bool
+        && data.strictPrivacyMode is bool
+        && isValidString(data.customSystemNotes, 0, 1200)
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll([
+          'certificateId', 'userId', 'studentName', 'classId', 'className',
+          'courseId', 'courseNameBn', 'courseNameEn', 'completionDate',
+          'completionPercent', 'issuedBy', 'founderDeveloper', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'certificateId', 'userId', 'studentName', 'classId', 'className',
+          'courseId', 'courseNameBn', 'courseNameEn', 'completionDate',
+          'completionPercent', 'issuedBy', 'founderDeveloper', 'status',
+          'revokedReason', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.certificateId)
+        && isValidId(data.userId)
+        && isValidString(data.studentName, 2, 120)
+        && isValidClassId(data.classId)
+        && isValidString(data.className, 2, 60)
+        && isValidString(data.courseId, 2, 80)
+        && isValidString(data.courseNameBn, 2, 180)
+        && isValidString(data.courseNameEn, 2, 180)
+        && isValidString(data.completionDate, 4, 40)
+        && data.completionPercent is number && data.completionPercent >= 0 && data.completionPercent <= 100
+        && isValidString(data.issuedBy, 2, 80)
+        && isValidString(data.founderDeveloper, 2, 120)
+        && data.status in ['active', 'revoked']
+        && (!('revokedReason' in data) || isValidString(data.revokedReason, 0, 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidTeacherAssignment(data) {
       return data.keys().hasAll([
           'id', 'teacherUid', 'teacherName', 'classId', 'groupId', 'subjectId',
@@ -1004,6 +1086,7 @@ service cloud.firestore {
         && isValidUserProfile(incoming())
         && incoming().uid == request.auth.uid
         && incoming().status == 'active'
+        && (!('accountRole' in incoming()) || incoming().accountRole in ['student', 'parent'])
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
@@ -1017,6 +1100,7 @@ service cloud.firestore {
           (isOwner(userId)
             && existing().status == 'active'
             && incoming().status == 'active'
+            && (!('accountRole' in incoming()) || incoming().accountRole in ['student', 'parent'] || incoming().accountRole == existing().accountRole)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'fullName', 'phoneNumber', 'photoURL', 'collegeName', 'educationBoard',
               'classId', 'academicYear', 'sessionYear', 'groupId', 'selectedSubjectIds',
@@ -1134,7 +1218,7 @@ service cloud.firestore {
           'stem', 'partKa', 'partKha', 'partGa', 'partGha',
           'modelAnswerKa', 'modelAnswerKha', 'modelAnswerGa', 'modelAnswerGha',
           'markingGuideline', 'marksBreakdown', 'writingGuidelines', 'rubricCriteria',
-          'subjectId', 'chapterId', 'bookId', 'classId', 'source', 'verificationStatus', 'isPublished', 'updatedAt'
+          'subjectId', 'chapterId', 'bookId', 'classId', 'source', 'sourceCategory', 'verificationStatus', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(cqId) && isQuestionManager();
     }
@@ -1166,7 +1250,7 @@ service cloud.firestore {
       allow update: if isValidId(boardQuestionId) && isQuestionManager() && isValidBoardQuestion(incoming())
         && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'board', 'year', 'classId', 'groupId', 'subjectId', 'chapterId', 'unitLabel', 'questionType',
+          'board', 'year', 'classId', 'groupId', 'subjectId', 'chapterId', 'topicId', 'unitLabel', 'questionType',
           'content', 'source', 'sourceCategory', 'verificationStatus', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(boardQuestionId) && isQuestionManager();
@@ -1626,17 +1710,58 @@ service cloud.firestore {
       allow delete: if isValidId(taskDocId) && isSuperAdmin();
     }
 
-    // Global Platform Settings
+    // Global Platform, Developer Profile, & AI Assistant Settings
     match /app_settings/{settingId} {
       allow get: if isValidId(settingId);
       allow list: if true;
-      allow create: if isValidId(settingId) && isPlatformAdmin() && isValidAppSettings(incoming())
+      allow create: if isValidId(settingId) && isPlatformAdmin()
         && incoming().updatedBy == request.auth.uid
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(settingId) && isPlatformAdmin() && isValidAppSettings(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          (settingId == 'global' && isValidAppSettings(incoming()))
+          || (settingId == 'developer_profile' && isValidDeveloperProfile(incoming()))
+          || (settingId == 'ai_config' && isValidAiConfig(incoming()))
+        );
+      allow update: if isValidId(settingId) && isPlatformAdmin()
         && incoming().updatedBy == request.auth.uid
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          (settingId == 'global' && isValidAppSettings(incoming()))
+          || (settingId == 'developer_profile' && isValidDeveloperProfile(incoming()))
+          || (settingId == 'ai_config' && isValidAiConfig(incoming()))
+        );
       allow delete: if false;
+    }
+
+    // Verified Digital Certificates (Public lookup by Certificate ID, zero PII)
+    match /certificates/{certificateId} {
+      allow get: if isValidId(certificateId);
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(certificateId)
+        && isSignedIn()
+        && isValidCertificate(incoming())
+        && incoming().certificateId == certificateId
+        && (
+          (incoming().userId == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().completionPercent == 100
+            && incoming().issuedBy == 'RH Learn'
+            && incoming().founderDeveloper == 'Md. Humaun Husen Rahi')
+          || isPlatformAdmin()
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(certificateId)
+        && isPlatformAdmin()
+        && isValidCertificate(incoming())
+        && incoming().certificateId == existing().certificateId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'revokedReason', 'studentName', 'courseNameBn', 'courseNameEn', 'completionDate', 'completionPercent', 'updatedAt'
+        ]);
+      allow delete: if isValidId(certificateId) && isSuperAdmin();
     }
 
     // Teacher Assignments & Student Submissions

@@ -19,17 +19,27 @@ export function Navbar() {
     closeOnDesktopWidth: 768,
   });
 
-  const mobileNavItems = [
-    { path: '/rapid-practice', label: t('দ্রুত প্র্যাকটিস', 'Rapid Practice') },
-    { path: '/battle', label: t('ব্যাটল রয়্যাল ও ১v১ ডুয়েল', 'Battle Royale & 1v1') },
-    { path: '/custom-exam', label: t('নিজে পরীক্ষা তৈরি', 'Custom Mock Exam') },
-    { path: '/flashcards', label: t('ফ্ল্যাশকার্ড ও সূত্র ভল্ট', 'Flashcards & Formulas') },
-    { path: '/ai-assistant', label: t('AI টিউটর ও সমাধান', 'AI Study Tutor') },
-    { path: '/subjects', label: t('বিষয়সমূহ', 'Subjects') },
-    { path: '/board-questions', label: t('বোর্ড প্রশ্ন', 'Board Bank') },
-    { path: '/leaderboard', label: t('লিডারবোর্ড', 'Leaderboard') },
-    { path: '/toolkit', label: t('স্টাডি টুলকিট (ফোকাস ও GPA)', 'Study Toolkit (Focus & GPA)') },
-  ];
+  const mobileNavItems = firebaseUser
+    ? [
+        { path: '/dashboard', label: t('ড্যাশবোর্ড', 'Dashboard') },
+        { path: '/subjects', label: t('বিষয় ও বইসমূহ', 'Subjects & Books') },
+        { path: '/rapid-practice', label: t('দ্রুত প্র্যাকটিস', 'Rapid Practice') },
+        { path: '/battle', label: t('ব্যাটল রয়্যাল ও ১v১ ডুয়েল', 'Battle Royale & 1v1') },
+        { path: '/custom-exam', label: t('নিজে পরীক্ষা তৈরি', 'Custom Mock Exam') },
+        { path: '/ai-assistant', label: t('AI টিউটর ও সমাধান', 'AI Study Tutor') },
+        { path: '/board-questions', label: t('বোর্ড প্রশ্ন', 'Board Bank') },
+        { path: '/certificates', label: t('সার্টিফিকেট', 'Certificates') },
+        { path: '/verify', label: t('সার্টিফিকেট যাচাই', 'Verify Certificate') },
+        { path: '/about', label: t('RH Learn ও নির্মাতা', 'About & Developer') },
+      ]
+    : [
+        { path: '/', label: t('হোম', 'Home') },
+        { path: '/about', label: t('RH Learn ও নির্মাতা', 'About & Developer') },
+        { path: '/verify', label: t('সার্টিফিকেট যাচাই', 'Verify Certificate') },
+        { path: '/privacy', label: t('প্রাইভেসি নীতি', 'Privacy Policy') },
+        { path: '/login', label: t('লগইন করুন', 'Sign In') },
+        { path: '/register', label: t('নতুন অ্যাকাউন্ট', 'Create Account') },
+      ];
 
   const mobileDrawerPortal =
     mobileMenuOpen && typeof document !== 'undefined'
@@ -103,54 +113,91 @@ export function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-[#1B3B31]/10 dark:border-white/10 bg-[#F5F2EB]/88 dark:bg-[#0C1411]/88 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 md:gap-6">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 md:gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <Link
             to="/"
             aria-label="RH Learn Home"
-            className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B3B31] dark:focus-visible:outline-[#D8B878] rounded-md"
+            className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B3B31] dark:focus-visible:outline-[#D8B878] rounded-md shrink-0"
           >
             <BrandLogo size="md" />
           </Link>
 
-          {/* Zone 2: 5 concise single-line navigation links */}
+          {/* Zone 2: Concise single-line navigation links */}
           <nav
             aria-label={t('প্রধান নেভিগেশন', 'Primary navigation')}
             className="hidden md:flex items-center gap-6 text-sm font-medium text-[#1B2420]/80 dark:text-[#F2EFE9]/80"
           >
-            <Link
-              to="/rapid-practice"
-              className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              {t('দ্রুত প্র্যাকটিস', 'Rapid Drill')}
-            </Link>
-            <Link
-              to="/battle"
-              className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              {t('ব্যাটল রয়্যাল', 'Battle Royale')}
-            </Link>
-            <Link
-              to="/custom-exam"
-              className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              {t('কাস্টম পরীক্ষা', 'Custom Exam')}
-            </Link>
-            <Link
-              to="/ai-assistant"
-              className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              {t('AI টিউটর', 'AI Tutor')}
-            </Link>
-            <Link
-              to="/board-questions"
-              className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              {t('বোর্ড প্রশ্ন', 'Board Bank')}
-            </Link>
+            {firebaseUser ? (
+              <>
+                <Link
+                  to="/subjects"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('বিষয়সমূহ', 'Subjects')}
+                </Link>
+                <Link
+                  to="/rapid-practice"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('দ্রুত প্র্যাকটিস', 'Rapid Drill')}
+                </Link>
+                <Link
+                  to="/custom-exam"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('মক টেস্ট', 'Mock Exam')}
+                </Link>
+                <Link
+                  to="/ai-assistant"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('AI টিউটর', 'AI Tutor')}
+                </Link>
+                <Link
+                  to="/verify"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('সার্টিফিকেট যাচাই', 'Verify')}
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('হোম', 'Home')}
+                </Link>
+                <Link
+                  to="/about"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('নির্মাতা ও পরিচিতি', 'About & Developer')}
+                </Link>
+                <Link
+                  to="/verify"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('সার্টিফিকেট যাচাই', 'Verify Certificate')}
+                </Link>
+                <Link
+                  to="/privacy"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('প্রাইভেসি', 'Privacy')}
+                </Link>
+                <Link
+                  to="/register"
+                  className="hover:text-[#1B3B31] dark:hover:text-[#D8B878] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {t('সাইন আপ', 'Sign Up')}
+                </Link>
+              </>
+            )}
           </nav>
 
-          {/* Zone 3: 1 primary action + mobile menu trigger + corner Download App */}
+          {/* Zone 3: Primary action + mobile menu trigger + corner Download App */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {firebaseUser ? (
               <Link

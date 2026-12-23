@@ -6,17 +6,17 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Loader2,
+  Lock,
   LogOut,
   MailCheck,
+  ShieldCheck,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { useLanguage } from '../context/LanguageContext';
 import { isBootstrappedAdminEmail, useAuth } from '../context/AuthContext';
 import { auth } from '../lib/firebase';
-import { ALL_CLASS_OPTIONS } from '../data/schoolCurriculumPack';
-import { academicYearToClassId, isJuniorClass } from '../services/studyExtrasService';
-import { AcademicYear, EducationBoard, HscGroupId } from '../types';
 
 interface AuthPageProps {
   mode: 'login' | 'register';
@@ -38,23 +38,22 @@ export function AuthPage({ mode }: AuthPageProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next') || '/dashboard';
-  const nextTarget = rawNext.startsWith('/') ? rawNext : '/dashboard';
+  const nextTarget =
+    rawNext.startsWith('/') && rawNext !== '/login' && rawNext !== '/register'
+      ? rawNext
+      : '/dashboard';
 
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset'>(mode);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [collegeName, setCollegeName] = useState('');
-  const [board, setBoard] = useState<EducationBoard>('Dhaka');
-  const [academicYear, setAcademicYear] = useState<AcademicYear>('HSC 1st Year');
-  const [sessionYear, setSessionYear] = useState('2025-26');
-  const [groupId, setGroupId] = useState<HscGroupId>('science');
-  const [referredBy, setReferredBy] = useState(searchParams.get('ref') || '');
+  const [rememberSession, setRememberSession] = useState(true);
+  const [referredBy] = useState(searchParams.get('ref') || '');
   const [submitting, setSubmitting] = useState(false);
+  const [googleNotice, setGoogleNotice] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -62,116 +61,124 @@ export function AuthPage({ mode }: AuthPageProps) {
     setAuthMode(mode);
     setErrorMessage(null);
     setStatusMessage(null);
+    setGoogleNotice(false);
   }, [mode]);
 
-  const activeClassId = academicYearToClassId(academicYear);
-  const juniorSelected = isJuniorClass(activeClassId);
-
-  useEffect(() => {
-    if (juniorSelected && groupId !== 'general') {
-      setGroupId('general');
-    } else if (!juniorSelected && groupId === 'general') {
-      setGroupId('science');
-    }
-  }, [juniorSelected, groupId]);
-
-  const boards: EducationBoard[] = [
-    'Dhaka',
-    'Rajshahi',
-    'Cumilla',
-    'Jashore',
-    'Chattogram',
-    'Barishal',
-    'Sylhet',
-    'Dinajpur',
-    'Mymensingh',
-    'Madrasah',
-    'Technical',
-  ];
-
-  const formatFirebaseAuthError = (err: unknown) => {
+  const formatFirebaseAuthError = (err: unknown): string => {
     const code = (err as { code?: string })?.code || '';
     const msg = err instanceof Error ? err.message : String(err);
     const full = `${code} ${msg}`;
 
     if (full.includes('auth/operation-not-allowed')) {
       return t(
-        'Email/Password বা Google সাইন-ইন প্রোভাইডারটি সক্রিয় নয়। দয়া করে "Google দিয়ে সাইন ইন করুন" চেষ্টা করুন।',
-        'Email/Password or Google sign-in provider is disabled in Firebase Console.'
+        'এই সাইন-ইন পদ্ধতিটি Firebase Console-এ এখনো সক্রিয় করা হয়নি। অনুগ্রহ করে ইমেইল ও পাসওয়ার্ড দিয়ে চেষ্টা করুন অথবা অ্যাডমিনের সঙ্গে যোগাযোগ করুন।',
+        'This sign-in provider is currently disabled in Firebase Console. Try Email & Password or contact admin.'
       );
     }
     if (full.includes('auth/unauthorized-domain')) {
       const host = typeof window !== 'undefined' ? window.location.hostname : '';
       return t(
-        `এই ডোমেইনটি (${host}) Firebase Authentication-এ অনুমোদিত নয়।`,
-        `This domain (${host}) is not authorized in Firebase Authentication.`
+        `বর্তমান ডোমেইনটি (${host}) Firebase Authentication-এ Authorized Domains তালিকায় যুক্ত নেই। ইমেইল/পাসওয়ার্ড বা ডোমেইন অনুমোদনের পর পুনরায় চেষ্টা করুন।`,
+        `This domain (${host}) is not added to Firebase Authorized Domains yet.`
       );
     }
-    if (full.includes('auth/popup-blocked')) {
+    if (
+      full.includes('auth/popup-blocked') ||
+      full.includes('auth/web-storage-unsupported') ||
+      full.includes('auth/operation-not-supported-in-this-environment')
+    ) {
+      setGoogleNotice(true);
       return t(
-        'ব্রাউজার থেকে Google সাইন-ইন পপআপ ব্লক করা হয়েছে। অনুগ্রহ করে পপআপ অনুমতি দিন অথবা ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।',
-        'Google sign-in popup was blocked. Allow popups or use Email & Password.'
+        'এই ব্রাউজার বা ইন-অ্যাপ ব্রাউজারে Google পপআপ কাজ করেনি। নিচের ইমেইল ও পাসওয়ার্ড দিয়ে লগইন বা সাইন আপ করুন, অথবা Chrome/Safari ব্রাউজারে খুলুন।',
+        'Google popup was blocked in this browser/WebView. Use Email & Password below or open in Chrome/Safari.'
       );
     }
     if (full.includes('auth/popup-closed-by-user') || full.includes('auth/cancelled-popup-request')) {
-      return t('Google সাইন-ইন পপআপ বন্ধ করা হয়েছে।', 'Google sign-in popup was closed.');
+      return t(
+        'Google সাইন-ইন উইন্ডো বন্ধ হয়ে গেছে। আবার চেষ্টা করুন অথবা নিচে ইমেইল-পাসওয়ার্ড ব্যবহার করুন।',
+        'Google sign-in popup was closed before completing.'
+      );
+    }
+    if (full.includes('auth/account-exists-with-different-credential')) {
+      return t(
+        'এই ইমেইলে ইতিমধ্যে অন্য সাইন-ইন পদ্ধতিতে অ্যাকাউন্ট রয়েছে। অনুগ্রহ করে সেই পদ্ধতি ব্যবহার করুন।',
+        'An account already exists with this email using another sign-in method.'
+      );
     }
     if (
       full.includes('auth/invalid-credential') ||
       full.includes('auth/wrong-password') ||
       full.includes('auth/user-not-found')
     ) {
-      return t('ইমেইল বা পাসওয়ার্ড সঠিক নয়।', 'Invalid email or password.');
+      return t(
+        'ইমেইল ঠিকানা অথবা পাসওয়ার্ড সঠিক নয়। পুনরায় যাচাই করে চেষ্টা করুন।',
+        'Incorrect email address or password.'
+      );
     }
     if (full.includes('auth/email-already-in-use')) {
       return t(
-        'এই ইমেইল ঠিকানায় ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে। অনুগ্রহ করে লগইন করুন।',
-        'An account already exists with this email address. Please sign in.'
+        'এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি করা আছে। অনুগ্রহ করে লগইন করুন।',
+        'An account already exists with this email. Please sign in instead.'
       );
     }
     if (full.includes('auth/weak-password')) {
       return t(
-        'পাসওয়ার্ড দুর্বল; কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড দিন।',
+        'পাসওয়ার্ড দুর্বল। নিরাপত্তার জন্য কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন (অক্ষর ও সংখ্যা মিশিয়ে)।',
         'Password is too weak. Use at least 6 characters.'
       );
     }
     if (full.includes('auth/invalid-email')) {
-      return t('সঠিক ইমেইল ঠিকানা লিখুন।', 'Please enter a valid email address.');
+      return t('অনুগ্রহ করে সঠিক একটি ইমেইল ঠিকানা লিখুন।', 'Please enter a valid email address.');
     }
     if (full.includes('auth/too-many-requests')) {
       return t(
-        'অতিরিক্ত চেষ্টার কারণে সাময়িকভাবে ব্লক করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।',
-        'Too many attempts. Please wait a moment and try again.'
+        'অতিরিক্ত ভুল চেষ্টার কারণে সাময়িকভাবে ব্লক করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।',
+        'Too many attempts. Please try again in a few minutes.'
       );
     }
     if (full.includes('auth/network-request-failed')) {
       return t(
-        'নেটওয়ার্ক সংযোগে সমস্যা হয়েছে। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
-        'Network error. Please check your internet connection.'
+        'ইন্টারনেট সংযোগে সমস্যা হয়েছে। নেটওয়ার্ক পরীক্ষা করে পুনরায় চেষ্টা করুন।',
+        'Network error. Check your internet connection and retry.'
       );
     }
     if (full.includes('auth/user-disabled')) {
-      return t('এই অ্যাকাউন্টটি নিষ্ক্রিয় করা হয়েছে।', 'This user account has been disabled.');
+      return t('এই শিক্ষার্থী অ্যাকাউন্টটি সাময়িকভাবে নিষ্ক্রিয় করা হয়েছে।', 'This user account has been disabled.');
     }
-    if (full.toLowerCase().includes('missing or insufficient permissions') || full.includes('permission-denied')) {
+    if (
+      full.toLowerCase().includes('missing or insufficient permissions') ||
+      full.includes('permission-denied')
+    ) {
       return t(
-        'ডাটাবেস অনুমতির কারণে প্রোফাইল সংরক্ষণ সম্পন্ন হয়নি। অনুগ্রহ করে পেজ রিলোড দিয়ে পুনরায় চেষ্টা করুন।',
-        'Profile save encountered a permission error. Please reload and try again.'
+        'প্রোফাইল সংরক্ষণে সাময়িক সমস্যা হয়েছে। দয়া করে আবার চেষ্টা করুন।',
+        'Could not complete profile sync due to permissions. Please try again.'
       );
     }
-    return msg;
+    return t(
+      'সাইন-ইন সম্পন্ন করা যায়নি। তথ্য যাচাই করে পুনরায় চেষ্টা করুন।',
+      msg || 'Authentication failed. Please try again.'
+    );
+  };
+
+  const navigateAfterAuth = (signedEmail?: string | null) => {
+    if (isBootstrappedAdminEmail(signedEmail)) {
+      navigate('/rh-manage', { replace: true });
+    } else {
+      navigate(nextTarget, { replace: true });
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setStatusMessage(null);
+    setGoogleNotice(false);
 
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!trimmedEmail || !emailRegex.test(trimmedEmail)) {
-      setErrorMessage(t('সঠিক ইমেইল ঠিকানা লিখুন।', 'Please enter a valid email address.'));
+      setErrorMessage(t('অনুগ্রহ করে সঠিক ইমেইল ঠিকানা লিখুন।', 'Please enter a valid email address.'));
       return;
     }
 
@@ -186,15 +193,8 @@ export function AuthPage({ mode }: AuthPageProps) {
 
     if (authMode === 'register') {
       if (fullName.trim().length < 2) {
-        setErrorMessage(t('আপনার পূর্ণ নাম (কমপক্ষে ২ অক্ষর) লিখুন।', 'Please enter your full name (at least 2 characters).'));
-        return;
-      }
-      if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
         setErrorMessage(
-          t(
-            'পাসওয়ার্ডের নিরাপত্তার জন্য কমপক্ষে একটি ইংরেজি অক্ষর এবং একটি সংখ্যা ব্যবহার করুন।',
-            'For security, password must include at least one letter and one number.'
-          )
+          t('আপনার পূর্ণ নাম (কমপক্ষে ২ অক্ষর) লিখুন।', 'Please enter your full name (at least 2 characters).')
         );
         return;
       }
@@ -204,76 +204,39 @@ export function AuthPage({ mode }: AuthPageProps) {
         );
         return;
       }
-      const cleanDigits = phoneNumber.replace(/[\s\-()]/g, '');
-      if (!/^(\+?88)?01[3-9]\d{8}$/.test(cleanDigits) && !/^\+?[0-9]{10,15}$/.test(cleanDigits)) {
-        setErrorMessage(
-          t(
-            'সঠিক মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।',
-            'Please enter a valid mobile number (e.g., 017XXXXXXXX).'
-          )
-        );
-        return;
-      }
-      if (collegeName.trim().length < 2) {
-        setErrorMessage(
-          t(
-            'আপনার স্কুল বা কলেজের নাম লিখুন (বাধ্যতামূলক)।',
-            'Please enter your School or College name (required).'
-          )
-        );
-        return;
-      }
-      if (sessionYear.trim().length < 4) {
-        setErrorMessage(
-          t('সঠিক শিক্ষাবর্ষ / সেশন লিখুন (যেমন: 2025-26)।', 'Please enter your session year (e.g., 2025-26).')
-        );
-        return;
-      }
     }
 
     setSubmitting(true);
     try {
       if (authMode === 'login') {
-        await loginWithEmail(trimmedEmail, password);
-        const signedEmail = auth.currentUser?.email || trimmedEmail;
-        if (isBootstrappedAdminEmail(signedEmail)) {
-          navigate('/rh-manage');
-        } else {
-          navigate(nextTarget);
-        }
+        await loginWithEmail(trimmedEmail, password, rememberSession);
+        navigateAfterAuth(auth.currentUser?.email || trimmedEmail);
       } else if (authMode === 'register') {
         const res = await registerWithEmail({
           fullName: fullName.trim(),
           email: trimmedEmail,
           password,
-          phoneNumber: phoneNumber.trim(),
-          collegeName: collegeName.trim(),
-          educationBoard: board,
-          academicYear,
-          sessionYear: sessionYear.trim(),
-          groupId: juniorSelected ? 'general' : groupId,
+          academicYear: 'Class 10',
+          groupId: 'science',
+          educationBoard: 'Dhaka',
           accountRole: 'student',
           referredBy: referredBy.trim().toUpperCase(),
         });
         setStatusMessage(
           res.verificationSent
             ? t(
-                'অ্যাকাউন্ট তৈরি হয়েছে! প্রবেশ করা হচ্ছে... (আপনার ইমেইলে ভেরিফিকেশন লিংক পাঠানো হয়েছে)।',
-                'Account created! Redirecting... (Verification link sent to your inbox).'
+                'অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে! ড্যাশবোর্ডে প্রবেশ করা হচ্ছে...',
+                'Account created! Redirecting to dashboard...'
               )
-            : t('শিক্ষার্থী অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!', 'Student account created successfully!')
+            : t('অ্যাকাউন্ট তৈরি সম্পন্ন হয়েছে! ড্যাশবোর্ডে প্রবেশ করা হচ্ছে...', 'Account created! Redirecting...')
         );
-        if (isBootstrappedAdminEmail(trimmedEmail)) {
-          navigate('/rh-manage');
-        } else {
-          navigate(nextTarget);
-        }
+        navigateAfterAuth(trimmedEmail);
       } else {
         await resetPassword(trimmedEmail);
         setStatusMessage(
           t(
-            'পাসওয়ার্ড রিসেট লিংক আপনার ইমেইলে পাঠানো হয়েছে।',
-            'Password reset link sent to your email address.'
+            'পাসওয়ার্ড রিসেট লিংক আপনার ইমেইলে পাঠানো হয়েছে। ইনবক্স ও স্প্যাম ফোল্ডার চেক করুন।',
+            'Password reset link sent. Please check your inbox and spam folder.'
           )
         );
       }
@@ -287,15 +250,11 @@ export function AuthPage({ mode }: AuthPageProps) {
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
+    setGoogleNotice(false);
     setSubmitting(true);
     try {
-      await signInWithGoogle();
-      const signedEmail = auth.currentUser?.email;
-      if (isBootstrappedAdminEmail(signedEmail)) {
-        navigate('/rh-manage');
-      } else {
-        navigate(nextTarget);
-      }
+      await signInWithGoogle(rememberSession);
+      navigateAfterAuth(auth.currentUser?.email);
     } catch (err) {
       setErrorMessage(formatFirebaseAuthError(err));
     } finally {
@@ -307,20 +266,34 @@ export function AuthPage({ mode }: AuthPageProps) {
     <div className="relative z-10 min-h-screen flex flex-col bg-transparent text-[#1B2420] dark:text-[#F2EFE9]">
       <Navbar />
 
-      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-12">
-        <div className="w-full max-w-lg rounded-2xl border border-[#1B3B31]/12 dark:border-[#D8B878]/20 bg-[#FFFFFF]/94 dark:bg-[#131F1B]/94 backdrop-blur-sm shadow-xl p-6 sm:p-8 space-y-6">
+      <main className="flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
+        <div className="w-full max-w-md rounded-2xl border border-[#1B3B31]/14 dark:border-[#D8B878]/20 bg-[#FFFFFF]/95 dark:bg-[#131F1B]/95 backdrop-blur-sm shadow-xl p-6 sm:p-8 space-y-6">
+          {/* Mandatory Gate Indicator */}
+          {searchParams.get('next') && !firebaseUser && (
+            <div className="rounded-xl border border-[#1B3B31]/15 dark:border-[#D8B878]/25 bg-[#F5F2EB] dark:bg-[#0C1411] p-3.5 flex items-start gap-2.5 text-xs">
+              <Lock className="w-4 h-4 text-[#1B3B31] dark:text-[#D8B878] shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-[#1B2420]/80 dark:text-[#F2EFE9]/80 leading-relaxed">
+                {t(
+                  'RH Learn-এর সব পাঠ্যবই, MCQ/CQ অনুশীলন, মক টেস্ট, AI টিউটর ও সার্টিফিকেট ব্যবহার করতে লগইন বা ফ্রি অ্যাকাউন্ট তৈরি করুন।',
+                  'Please sign in or create a free account to access books, practice sets, mock exams, AI Tutor, and certificates.'
+                )}
+              </p>
+            </div>
+          )}
+
+          {/* Signed-in Session Quick Bar */}
           {firebaseUser && !isEmailVerified && (
-            <div className="rounded-lg border border-[#D8B878]/50 bg-[#D8B878]/10 p-4 space-y-3">
+            <div className="rounded-xl border border-[#D8B878]/50 bg-[#D8B878]/10 p-4 space-y-3">
               <div className="flex items-start gap-2.5">
-                <MailCheck className="w-5 h-5 text-[#203A32] dark:text-[#D8B878] shrink-0 mt-0.5" />
+                <MailCheck className="w-5 h-5 text-[#1B3B31] dark:text-[#D8B878] shrink-0 mt-0.5" />
                 <div className="text-xs sm:text-sm space-y-1">
                   <p className="font-semibold">
                     {t('বর্তমান অ্যাকাউন্ট (ভেরিফিকেশন বাকি)', 'Signed In (Email Unverified)')}
                   </p>
-                  <p className="text-[#202824]/75 dark:text-[#F2EFE9]/75">
+                  <p className="text-[#1B2420]/75 dark:text-[#F2EFE9]/75">
                     {t(
-                      `আপনি ${firebaseUser.email} দিয়ে লগইন আছেন। সম্পূর্ণ অ্যাকাউন্ট নিরাপত্তার জন্য ইমেইল ভেরিফিকেশন সম্পন্ন করুন।`,
-                      `Signed in as ${firebaseUser.email}. Please verify your email inbox for full security.`
+                      `আপনি ${firebaseUser.email} দিয়ে লগইন আছেন। সম্পূর্ণ নিরাপত্তার জন্য ইমেইল ভেরিফিকেশন সম্পন্ন করুন।`,
+                      `Signed in as ${firebaseUser.email}. Verify your email for full account security.`
                     )}
                   </p>
                 </div>
@@ -332,9 +305,9 @@ export function AuthPage({ mode }: AuthPageProps) {
                     await refreshUserStatus();
                     setStatusMessage(t('অ্যাকাউন্টের অবস্থা রিফ্রেশ করা হয়েছে।', 'Account status refreshed.'));
                   }}
-                  className="px-3 py-1.5 rounded-md bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+                  className="px-3 py-1.5 rounded-lg bg-[#1B3B31] text-white dark:bg-[#D8B878] dark:text-[#0C1411] text-xs font-semibold min-h-[36px]"
                 >
-                  {t('ভেরিফিকেশন যাচাই করুন', 'Check Verification')}
+                  {t('ভেরিফিকেশন যাচাই', 'Check Verification')}
                 </button>
                 <button
                   type="button"
@@ -346,20 +319,20 @@ export function AuthPage({ mode }: AuthPageProps) {
                       setErrorMessage(formatFirebaseAuthError(err));
                     }
                   }}
-                  className="px-3 py-1.5 rounded-md border border-[#202824]/20 dark:border-white/20 text-xs font-medium"
+                  className="px-3 py-1.5 rounded-lg border border-[#1B3B31]/20 dark:border-white/20 text-xs font-medium min-h-[36px]"
                 >
                   {t('পুনরায় পাঠান', 'Resend Email')}
                 </button>
                 <Link
                   to={isBootstrappedAdminEmail(firebaseUser.email) ? '/rh-manage' : nextTarget}
-                  className="px-3 py-1.5 rounded-md border border-[#202824]/20 dark:border-white/20 text-xs font-medium"
+                  className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[#1B3B31]/20 dark:border-white/20 text-xs font-semibold min-h-[36px]"
                 >
                   {t('ড্যাশবোর্ডে যান', 'Go to Dashboard')}
                 </Link>
                 <button
                   type="button"
                   onClick={() => void logout()}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium text-red-700 dark:text-red-300"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-red-700 dark:text-red-300 min-h-[36px]"
                 >
                   <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t('লগআউট', 'Sign Out')}</span>
@@ -369,15 +342,15 @@ export function AuthPage({ mode }: AuthPageProps) {
           )}
 
           {firebaseUser && isEmailVerified && (
-            <div className="rounded-lg border border-[#315B4D]/30 bg-[#315B4D]/10 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-xl border border-[#2E5A4C]/30 bg-[#2E5A4C]/10 p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-sm min-w-0">
-                <CheckCircle2 className="w-4 h-4 text-[#203A32] dark:text-[#D8B878] shrink-0" />
-                <span className="truncate">{firebaseUser.email}</span>
+                <CheckCircle2 className="w-4 h-4 text-[#1B3B31] dark:text-[#D8B878] shrink-0" />
+                <span className="truncate font-medium">{firebaseUser.email}</span>
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <Link
                   to={isBootstrappedAdminEmail(firebaseUser.email) ? '/rh-manage' : nextTarget}
-                  className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline whitespace-nowrap"
+                  className="text-xs font-semibold text-[#1B3B31] dark:text-[#D8B878] hover:underline whitespace-nowrap"
                 >
                   {t('ড্যাশবোর্ডে প্রবেশ করুন', 'Continue to Dashboard')}
                 </Link>
@@ -393,423 +366,305 @@ export function AuthPage({ mode }: AuthPageProps) {
             </div>
           )}
 
+          {/* Switch Tabs: Login | Register */}
           {authMode !== 'reset' && (
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#F7F5F0] dark:bg-[#101714] border border-[#202824]/10 dark:border-white/10">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F5F2EB] dark:bg-[#0C1411] border border-[#1B3B31]/10 dark:border-white/10">
               <Link
                 to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(nextTarget)}` : ''}`}
                 onClick={() => {
                   setAuthMode('login');
                   setErrorMessage(null);
+                  setStatusMessage(null);
                 }}
-                className={`text-center py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+                className={`text-center py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors min-h-[40px] flex items-center justify-center ${
                   authMode === 'login'
-                    ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
-                    : 'text-[#202824]/70 dark:text-[#F2EFE9]/70 hover:text-[#202824]'
+                    ? 'bg-[#1B3B31] text-white dark:bg-[#D8B878] dark:text-[#0C1411]'
+                    : 'text-[#1B2420]/70 dark:text-[#F2EFE9]/70 hover:text-[#1B2420]'
                 }`}
               >
-                {t('শিক্ষার্থী লগইন', 'Student Sign In')}
+                {t('লগইন', 'Sign In')}
               </Link>
               <Link
-                to="/register"
+                to={`/register${searchParams.get('next') ? `?next=${encodeURIComponent(nextTarget)}` : ''}`}
                 onClick={() => {
                   setAuthMode('register');
                   setErrorMessage(null);
+                  setStatusMessage(null);
                 }}
-                className={`text-center py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+                className={`text-center py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors min-h-[40px] flex items-center justify-center ${
                   authMode === 'register'
-                    ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
-                    : 'text-[#202824]/70 dark:text-[#F2EFE9]/70 hover:text-[#202824]'
+                    ? 'bg-[#1B3B31] text-white dark:bg-[#D8B878] dark:text-[#0C1411]'
+                    : 'text-[#1B2420]/70 dark:text-[#F2EFE9]/70 hover:text-[#1B2420]'
                 }`}
               >
-                {t('নতুন অ্যাকাউন্ট', 'Create Account')}
+                {t('সাইন আপ', 'Sign Up')}
               </Link>
             </div>
           )}
 
           <div className="space-y-1.5">
-            <h1 className="font-display text-2xl font-bold text-[#202824] dark:text-[#F2EFE9]">
+            <h1 className="font-display text-2xl font-bold text-[#1B2420] dark:text-[#F2EFE9]">
               {authMode === 'login'
                 ? t('শিক্ষার্থী লগইন', 'Student Sign In')
                 : authMode === 'register'
-                ? t('নতুন শিক্ষার্থী নিবন্ধন', 'Student Registration')
+                ? t('নতুন শিক্ষার্থী অ্যাকাউন্ট', 'Create Student Account')
                 : t('পাসওয়ার্ড রিসেট', 'Reset Password')}
             </h1>
-            <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
+            <p className="text-sm text-[#1B2420]/70 dark:text-[#F2EFE9]/70">
               {authMode === 'login'
                 ? t(
-                    'আপনার RH Learn Class 6–12 অ্যাকাউন্টে প্রবেশ করুন।',
-                    'Sign in to your RH Learn Class 6–12 study workspace.'
+                    'আপনার RH Learn অ্যাকাউন্টে প্রবেশ করুন। লগইন করার পর প্রোফাইল থেকে যেকোনো সময় শ্রেণি পরিবর্তন করা যাবে।',
+                    'Sign in to your RH Learn workspace.'
                   )
                 : authMode === 'register'
                 ? t(
-                    'আপনার শ্রেণি, বিভাগ ও বোর্ড অনুযায়ী সম্পূর্ণ পাঠ্যক্রম ও বোর্ড প্রশ্ন পেতে সব বাধ্যতামূলক ঘর পূরণ করুন।',
-                    'Complete all required fields to personalize your Class 6–12 curriculum and board bank.'
+                    'নাম, ইমেইল ও পাসওয়ার্ড দিয়ে অথবা সরাসরি Google দিয়ে ৩০ সেকেন্ডে ফ্রি অ্যাকাউন্ট খুলুন।',
+                    'Create your free account in seconds with your name and email or Google.'
                   )
-                : t('পাসওয়ার্ড রিসেট লিংক পেতে ইমেইল দিন।', 'Enter your email to receive a password reset link.')}
+                : t('রিসেট লিংক পেতে আপনার নিবন্ধিত ইমেইল লিখুন।', 'Enter your registered email for a password reset link.')}
             </p>
           </div>
 
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3 rounded-lg border border-red-600/25 bg-red-600/10 text-red-700 dark:text-red-300 text-sm"
+              className="flex items-start gap-2.5 p-3.5 rounded-xl border border-red-600/25 bg-red-600/10 text-red-700 dark:text-red-300 text-xs sm:text-sm leading-relaxed"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          {statusMessage && (
-            <div
-              role="status"
-              className="p-3 rounded-lg border border-[#203A32]/25 dark:border-[#D8B878]/30 bg-[#203A32]/5 dark:bg-[#D8B878]/10 text-sm text-[#202824] dark:text-[#F2EFE9]"
-            >
-              {statusMessage}
+          {googleNotice && (
+            <div className="rounded-xl border border-[#D8B878]/40 bg-[#D8B878]/10 p-3 text-xs text-[#1B2420]/85 dark:text-[#F2EFE9]/85 leading-relaxed">
+              {t(
+                'টিপস: Messenger/Facebook ইন-অ্যাপ ব্রাউজারে Google পপআপ প্রায়ই ব্লক থাকে। দ্রুত প্রবেশ করতে নিচের ইমেইল ও পাসওয়ার্ড ফর্ম ব্যবহার করুন।',
+                'Tip: In-app browsers often block Google popups. Use Email & Password below for instant access.'
+              )}
             </div>
           )}
 
+          {statusMessage && (
+            <div
+              role="status"
+              className="flex items-start gap-2 p-3.5 rounded-xl border border-[#1B3B31]/25 dark:border-[#D8B878]/30 bg-[#1B3B31]/5 dark:bg-[#D8B878]/10 text-xs sm:text-sm text-[#1B2420] dark:text-[#F2EFE9]"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#1B3B31] dark:text-[#D8B878]" aria-hidden="true" />
+              <span>{statusMessage}</span>
+            </div>
+          )}
+
+          {/* Google Sign-in / Sign-up Button */}
           {authMode !== 'reset' && (
             <button
               type="button"
               disabled={submitting}
               onClick={handleGoogleSignIn}
-              className="w-full py-2.5 px-4 rounded-lg bg-[#203A32] text-white hover:bg-[#315B4D] dark:bg-[#D8B878] dark:text-[#101714] dark:hover:bg-[#E4C98E] font-semibold text-sm transition-colors min-h-[44px] disabled:opacity-60"
+              className="w-full py-3 px-4 rounded-xl bg-[#1B3B31] text-white hover:bg-[#2E5A4C] dark:bg-[#D8B878] dark:text-[#0C1411] dark:hover:bg-[#E4C98E] font-semibold text-sm transition-colors min-h-[46px] flex items-center justify-center gap-2.5 disabled:opacity-60"
             >
-              {t('Google দিয়ে সাইন ইন করুন', 'Continue with Google')}
+              {submitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
+                  />
+                </svg>
+              )}
+              <span>
+                {authMode === 'register'
+                  ? t('Google দিয়ে সাইন আপ করুন', 'Sign up with Google')
+                  : t('Google দিয়ে লগইন করুন', 'Continue with Google')}
+              </span>
             </button>
           )}
 
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-[#202824]/10 dark:border-white/10" />
-            <span className="mx-3 text-xs text-[#202824]/50 dark:text-[#F2EFE9]/50">
-              {t('অথবা ইমেইল ও পাসওয়ার্ড দিয়ে', 'or with email & password')}
-            </span>
-            <div className="flex-grow border-t border-[#202824]/10 dark:border-white/10" />
-          </div>
+          {authMode !== 'reset' && (
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-grow border-t border-[#1B3B31]/12 dark:border-white/12" />
+              <span className="mx-3 text-xs text-[#1B2420]/55 dark:text-[#F2EFE9]/55 whitespace-nowrap">
+                {t('অথবা ইমেইল ও পাসওয়ার্ড দিয়ে', 'or with email & password')}
+              </span>
+              <div className="flex-grow border-t border-[#1B3B31]/12 dark:border-white/12" />
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {authMode === 'register' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="fullName"
-                    className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                  >
-                    {t('পূর্ণ নাম *', 'Full Name *')}
-                  </label>
-                  <input
-                    id="fullName"
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder={t('যেমন: মো. হুমায়ুন হুসেন রাহী', 'e.g., Md Humaun Husen Rahi')}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="phoneNumber"
-                    className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                  >
-                    {t('মোবাইল নম্বর *', 'Mobile Number *')}
-                  </label>
-                  <input
-                    id="phoneNumber"
-                    type="tel"
-                    required
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value)}
-                    placeholder="017XXXXXXXX"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="email"
-                    className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                  >
-                    {t('ইমেইল ঠিকানা *', 'Email Address *')}
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="student@example.com"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-                  />
-                </div>
-              </div>
-            )}
-
-            {authMode !== 'register' && (
               <div>
                 <label
-                  htmlFor="email"
-                  className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
+                  htmlFor="fullName"
+                  className="block text-xs font-medium mb-1.5 text-[#1B2420]/80 dark:text-[#F2EFE9]/80"
                 >
-                  {t('ইমেইল ঠিকানা', 'Email Address')}
+                  {t('পূর্ণ নাম *', 'Full Name *')}
                 </label>
                 <input
-                  id="email"
-                  type="email"
+                  id="fullName"
+                  type="text"
+                  autoComplete="name"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@example.com"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder={t('আপনার পূর্ণ নাম লিখুন', 'Enter your full name')}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#1B3B31]/15 dark:border-white/15 bg-[#F5F2EB] dark:bg-[#0C1411] text-sm min-h-[44px]"
                 />
               </div>
             )}
 
+            <div>
+              <label
+                htmlFor="email"
+                className="block text-xs font-medium mb-1.5 text-[#1B2420]/80 dark:text-[#F2EFE9]/80"
+              >
+                {t('ইমেইল ঠিকানা *', 'Email Address *')}
+              </label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="student@example.com"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#1B3B31]/15 dark:border-white/15 bg-[#F5F2EB] dark:bg-[#0C1411] text-sm min-h-[44px]"
+              />
+            </div>
+
             {authMode !== 'reset' && (
-              <div className={authMode === 'register' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label
-                      htmlFor="password"
-                      className="text-xs font-medium text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                    >
-                      {authMode === 'register' ? t('পাসওয়ার্ড *', 'Password *') : t('পাসওয়ার্ড', 'Password')}
-                    </label>
-                    {authMode === 'login' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMode('reset');
-                          setErrorMessage(null);
-                          setStatusMessage(null);
-                        }}
-                        className="text-xs text-[#203A32] dark:text-[#D8B878] hover:underline"
-                      >
-                        {t('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot password?')}
-                      </button>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-                    />
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="password"
+                    className="text-xs font-medium text-[#1B2420]/80 dark:text-[#F2EFE9]/80"
+                  >
+                    {t('পাসওয়ার্ড *', 'Password *')}
+                  </label>
+                  {authMode === 'login' && (
                     <button
                       type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? t('পাসওয়ার্ড লুকান', 'Hide password') : t('পাসওয়ার্ড দেখুন', 'Show password')}
-                      className="absolute inset-y-0 right-2.5 flex items-center text-[#202824]/60 dark:text-[#F2EFE9]/60"
+                      onClick={() => {
+                        setAuthMode('reset');
+                        setErrorMessage(null);
+                        setStatusMessage(null);
+                      }}
+                      className="text-xs font-medium text-[#1B3B31] dark:text-[#D8B878] hover:underline"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {t('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot password?')}
                     </button>
-                  </div>
+                  )}
                 </div>
-
-                {authMode === 'register' && (
-                  <div>
-                    <label
-                      htmlFor="confirmPassword"
-                      className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                    >
-                      {t('কনফার্ম পাসওয়ার্ড *', 'Confirm Password *')}
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="confirmPassword"
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        required
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword((prev) => !prev)}
-                        aria-label={
-                          showConfirmPassword
-                            ? t('কনফার্ম পাসওয়ার্ড লুকান', 'Hide confirm password')
-                            : t('কনফার্ম পাসওয়ার্ড দেখুন', 'Show confirm password')
-                        }
-                        className="absolute inset-y-0 right-2.5 flex items-center text-[#202824]/60 dark:text-[#F2EFE9]/60"
-                      >
-                        {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <div className="relative">
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-[#1B3B31]/15 dark:border-white/15 bg-[#F5F2EB] dark:bg-[#0C1411] text-sm min-h-[44px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={
+                      showPassword
+                        ? t('পাসওয়ার্ড লুকান', 'Hide password')
+                        : t('পাসওয়ার্ড দেখুন', 'Show password')
+                    }
+                    className="absolute inset-y-0 right-1 px-2.5 flex items-center text-[#1B2420]/60 dark:text-[#F2EFE9]/60 min-w-[40px] justify-center"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
             )}
 
             {authMode === 'register' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="academicYear"
-                    className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                  >
-                    {t('শ্রেণি (Class 6–12) *', 'Class (6–12) *')}
-                  </label>
-                  <select
-                    id="academicYear"
-                    value={academicYear}
-                    onChange={(e) => setAcademicYear(e.target.value as AcademicYear)}
-                    className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-                  >
-                    {ALL_CLASS_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.academicYear}>
-                        {t(opt.nameBn, opt.nameEn)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {!juniorSelected ? (
-                  <div>
-                    <label
-                      htmlFor="groupId"
-                      className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                    >
-                      {t('বিভাগ *', 'Academic Group *')}
-                    </label>
-                    <select
-                      id="groupId"
-                      value={groupId}
-                      onChange={(e) => setGroupId(e.target.value as HscGroupId)}
-                      className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-                    >
-                      <option value="science">{t('বিজ্ঞান (Science)', 'Science')}</option>
-                      <option value="humanities">{t('মানবিক (Humanities)', 'Humanities')}</option>
-                      <option value="business-studies">{t('ব্যবসায় শিক্ষা (Business)', 'Business Studies')}</option>
-                    </select>
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80">
-                      {t('বিভাগ *', 'Track *')}
-                    </label>
-                    <div className="px-3 py-2.5 rounded-lg border border-[#202824]/10 dark:border-white/10 bg-[#DCE8E2]/40 dark:bg-white/5 text-sm">
-                      {t('সাধারণ (৬ষ্ঠ–৮ম)', 'General (Class 6–8)')}
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="board"
-                    className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                  >
-                    {t('শিক্ষা বোর্ড *', 'Education Board *')}
-                  </label>
-                  <select
-                    id="board"
-                    value={board}
-                    onChange={(e) => setBoard(e.target.value as EducationBoard)}
-                    className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-                  >
-                    {boards.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="sessionYear"
-                    className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                  >
-                    {t('শিক্ষাবর্ষ / সেশন *', 'Session Year *')}
-                  </label>
+              <div>
+                <label
+                  htmlFor="confirmPassword"
+                  className="block text-xs font-medium mb-1.5 text-[#1B2420]/80 dark:text-[#F2EFE9]/80"
+                >
+                  {t('পাসওয়ার্ড নিশ্চিত করুন *', 'Confirm Password *')}
+                </label>
+                <div className="relative">
                   <input
-                    id="sessionYear"
-                    type="text"
+                    id="confirmPassword"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     required
-                    value={sessionYear}
-                    onChange={(e) => setSessionYear(e.target.value)}
-                    placeholder="2025-26"
-                    className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm font-mono"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-[#1B3B31]/15 dark:border-white/15 bg-[#F5F2EB] dark:bg-[#0C1411] text-sm min-h-[44px]"
                   />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="collegeName"
-                    className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    aria-label={
+                      showConfirmPassword
+                        ? t('কনফার্ম পাসওয়ার্ড লুকান', 'Hide confirm password')
+                        : t('কনফার্ম পাসওয়ার্ড দেখুন', 'Show confirm password')
+                    }
+                    className="absolute inset-y-0 right-1 px-2.5 flex items-center text-[#1B2420]/60 dark:text-[#F2EFE9]/60 min-w-[40px] justify-center"
                   >
-                    {t('স্কুল / কলেজের নাম *', 'Institution Name *')}
-                  </label>
-                  <input
-                    id="collegeName"
-                    type="text"
-                    required
-                    value={collegeName}
-                    onChange={(e) => setCollegeName(e.target.value)}
-                    placeholder={t('যেমন: বালাগঞ্জ সরকারি কলেজ', 'e.g., Notre Dame College / Govt School')}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="referredBy"
-                    className="block text-xs font-medium mb-1.5 text-[#202824]/80 dark:text-[#F2EFE9]/80"
-                  >
-                    {t('রেফারেল কোড (ঐচ্ছিক)', 'Referral Code (Optional)')}
-                  </label>
-                  <input
-                    id="referredBy"
-                    type="text"
-                    value={referredBy}
-                    onChange={(e) => setReferredBy(e.target.value)}
-                    placeholder="RH1A2B3C"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm uppercase font-mono"
-                  />
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
+            )}
+
+            {authMode === 'login' && (
+              <label className="flex items-center gap-2.5 text-xs text-[#1B2420]/80 dark:text-[#F2EFE9]/80 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberSession}
+                  onChange={(e) => setRememberSession(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#1B3B31]/30 accent-[#1B3B31] dark:accent-[#D8B878]"
+                />
+                <span>{t('লগইন সেশন মনে রাখুন (Remember session)', 'Keep me signed in on this device')}</span>
+              </label>
             )}
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 px-4 rounded-lg border border-[#203A32] dark:border-[#D8B878] text-[#203A32] dark:text-[#D8B878] hover:bg-[#203A32]/5 dark:hover:bg-[#D8B878]/10 font-semibold text-sm transition-colors min-h-[44px] disabled:opacity-60"
+              className="w-full py-3 px-4 rounded-xl border border-[#1B3B31] dark:border-[#D8B878] text-[#1B3B31] dark:text-[#D8B878] hover:bg-[#1B3B31]/5 dark:hover:bg-[#D8B878]/10 font-semibold text-sm transition-colors min-h-[46px] flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              {submitting
-                ? t('অপেক্ষা করুন...', 'Please wait...')
-                : authMode === 'login'
-                ? t('শিক্ষার্থী লগইন করুন', 'Sign In as Student')
-                : authMode === 'register'
-                ? t('শিক্ষার্থী নিবন্ধন সম্পন্ন করুন', 'Create Student Account')
-                : t('রিসেট লিংক পাঠান', 'Send Reset Link')}
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              <span>
+                {submitting
+                  ? t('প্রক্রিয়া চলছে...', 'Please wait...')
+                  : authMode === 'login'
+                  ? t('ইমেইল দিয়ে লগইন করুন', 'Sign In with Email')
+                  : authMode === 'register'
+                  ? t('ফ্রি অ্যাকাউন্ট তৈরি করুন', 'Create Free Account')
+                  : t('রিসেট লিংক পাঠান', 'Send Reset Link')}
+              </span>
             </button>
           </form>
 
-          <div className="pt-3 border-t border-[#202824]/10 dark:border-white/10 text-center text-sm">
+          <div className="pt-3 border-t border-[#1B3B31]/10 dark:border-white/10 space-y-2.5 text-center text-xs sm:text-sm">
             {authMode === 'login' ? (
-              <p className="text-[#202824]/70 dark:text-[#F2EFE9]/70">
+              <p className="text-[#1B2420]/70 dark:text-[#F2EFE9]/70">
                 {t('নতুন শিক্ষার্থী?', 'New to RH Learn?')}{' '}
                 <Link
                   to="/register"
                   onClick={() => setAuthMode('register')}
-                  className="font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                  className="font-semibold text-[#1B3B31] dark:text-[#D8B878] hover:underline"
                 >
-                  {t('বিনামূল্যে নিবন্ধন করুন', 'Create a free student account')}
+                  {t('বিনামূল্যে সাইন আপ করুন', 'Create a free account')}
                 </Link>
               </p>
             ) : authMode === 'register' ? (
-              <p className="text-[#202824]/70 dark:text-[#F2EFE9]/70">
+              <p className="text-[#1B2420]/70 dark:text-[#F2EFE9]/70">
                 {t('ইতিমধ্যে অ্যাকাউন্ট আছে?', 'Already have an account?')}{' '}
                 <Link
                   to="/login"
                   onClick={() => setAuthMode('login')}
-                  className="font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                  className="font-semibold text-[#1B3B31] dark:text-[#D8B878] hover:underline"
                 >
                   {t('লগইন করুন', 'Sign in')}
                 </Link>
@@ -818,12 +673,17 @@ export function AuthPage({ mode }: AuthPageProps) {
               <button
                 type="button"
                 onClick={() => setAuthMode('login')}
-                className="inline-flex items-center gap-1.5 font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                className="inline-flex items-center gap-1.5 font-semibold text-[#1B3B31] dark:text-[#D8B878] hover:underline"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 <span>{t('লগইনে ফিরে যান', 'Back to sign in')}</span>
               </button>
             )}
+
+            <p className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#1B2420]/55 dark:text-[#F2EFE9]/55">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{t('সব শিক্ষা ফিচার শুধুমাত্র লগইনকৃত শিক্ষার্থীদের জন্য সংরক্ষিত', 'All study workspaces are protected by student authentication')}</span>
+            </p>
           </div>
         </div>
       </main>

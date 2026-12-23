@@ -1,11 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Award,
   CheckCircle2,
   Circle,
   Coins,
-  Download,
   FileBadge2,
   Flame,
   Shield,
@@ -34,7 +33,7 @@ import { DailyTaskLog, LeaderboardProfile } from '../../types';
 
 export function TasksAndBadgesPage() {
   const { t } = useLanguage();
-  const { firebaseUser, profile } = useAuth();
+  const { firebaseUser } = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [task, setTask] = useState<DailyTaskLog | null>(null);
@@ -43,8 +42,6 @@ export function TasksAndBadgesPage() {
   const [saving, setSaving] = useState(false);
   const [extras, setExtras] = useState<StudyExtrasState>(() => getExtrasState(firebaseUser?.uid));
   const [vaultFeedback, setVaultFeedback] = useState<string | null>(null);
-  const [certificateUrl, setCertificateUrl] = useState<string | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     setExtras(getExtrasState(firebaseUser?.uid));
@@ -96,92 +93,6 @@ export function TasksAndBadgesPage() {
   const levelInfo = getStudentLevelInfo(lb?.xp ?? 0);
   const badges = computeStudentBadges({ lb, dailyTask: task, examCount });
   const earnedCount = badges.filter((b) => b.earned).length;
-  const certificateUnlocked = earnedCount >= 1 || (lb?.xp ?? 0) >= 50;
-
-  const generateCertificate = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    canvas.width = 1200;
-    canvas.height = 800;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    // Background parchment card
-    ctx.fillStyle = '#F7F5F0';
-    ctx.fillRect(0, 0, 1200, 800);
-
-    // Outer & inner decorative borders
-    ctx.strokeStyle = '#203A32';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(28, 28, 1144, 744);
-    ctx.strokeStyle = '#D8B878';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(46, 46, 1108, 708);
-
-    // Top seal bar
-    ctx.fillStyle = '#203A32';
-    ctx.fillRect(90, 90, 1020, 74);
-    ctx.fillStyle = '#D8B878';
-    ctx.font = 'bold 30px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('RH LEARN  ·  LEARN TODAY. LEAD TOMORROW.', 600, 138);
-
-    // Main header
-    ctx.fillStyle = '#202824';
-    ctx.font = 'bold 46px Georgia, serif';
-    ctx.fillText('CERTIFICATE OF ACADEMIC ACHIEVEMENT', 600, 245);
-
-    ctx.fillStyle = '#315B4D';
-    ctx.font = '22px sans-serif';
-    ctx.fillText('THIS HONOR IS PROUDLY PRESENTED TO', 600, 305);
-
-    // Student Name
-    const studentName = profile?.fullName || lb?.displayName || firebaseUser?.email || 'RH Learn Scholar';
-    ctx.fillStyle = '#203A32';
-    ctx.font = 'bold 54px Georgia, serif';
-    ctx.fillText(studentName, 600, 385);
-
-    ctx.strokeStyle = '#D8B878';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(280, 408);
-    ctx.lineTo(920, 408);
-    ctx.stroke();
-
-    // Academic metadata line
-    const classLabel = profile?.academicYear || 'Class 6–12 NCTB';
-    const boardLabel = profile?.educationBoard ? ` · ${profile.educationBoard} Board` : '';
-    ctx.fillStyle = '#202824';
-    ctx.font = '24px sans-serif';
-    ctx.fillText(
-      `${classLabel}${boardLabel}  |  Level ${levelInfo.level}  |  ${levelInfo.safeXp} XP`,
-      600,
-      465
-    );
-
-    ctx.fillStyle = '#315B4D';
-    ctx.font = '22px sans-serif';
-    ctx.fillText(
-      `Earned ${earnedCount} of ${badges.length} Merit Badges  ·  ${lb?.streakDays ?? 0}-Day Consistency Streak`,
-      600,
-      515
-    );
-
-    // Footer signatures
-    const issuedDate = new Date().toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-    ctx.fillStyle = '#202824';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(`Issued: ${issuedDate}`, 130, 665);
-    ctx.textAlign = 'right';
-    ctx.fillText('RH Learn Academic Verification', 1070, 665);
-
-    setCertificateUrl(canvas.toDataURL('image/png'));
-  };
 
   return (
     <StudentLayout
@@ -501,60 +412,37 @@ export function TasksAndBadgesPage() {
             </div>
           </section>
 
-          {/* Achievement Certificate Generator */}
-          <section className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Official Digital Certificate Portal CTA */}
+          <section className="rounded-xl border border-[#1B3B31]/15 dark:border-[#D8B878]/25 bg-[#FFFFFF] dark:bg-[#131F1B] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="font-display text-base font-bold flex items-center gap-2">
-                  <FileBadge2 className="w-5 h-5 text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
-                  <span>{t('কৃতিত্ব সনদপত্র (PNG সার্টিফিকেট)', 'Achievement Certificate (PNG)')}</span>
+                <h2 className="font-display text-base font-bold flex items-center gap-2 text-[#1B3B31] dark:text-[#D8B878]">
+                  <FileBadge2 className="w-5 h-5" aria-hidden="true" />
+                  <span>{t('অফিশিয়াল ভেরিফায়েড ডিজিটাল সার্টিফিকেট', 'Official Verified Digital Certificates')}</span>
                 </h2>
-                <p className="text-xs text-[#202824]/70 dark:text-[#F2EFE9]/70">
-                  {certificateUnlocked
-                    ? t(
-                        'আপনার নাম, শ্রেণি, লেভেল, XP ও অর্জিত ব্যাজসহ অফিশিয়াল প্র্যাকটিস সনদ ডাউনলোড করুন।',
-                        'Generate and download your personalized 1200×800 PNG achievement certificate.'
-                      )
-                    : t(
-                        'সার্টিফিকেট আনলক করতে অন্তত ১টি ব্যাজ অর্জন করুন অথবা ৫০+ XP সংগ্রহ করুন।',
-                        'Earn at least 1 badge or reach 50+ XP to unlock your certificate.'
-                      )}
+                <p className="text-xs text-[#1B2420]/75 dark:text-[#F2EFE9]/75 max-w-2xl leading-relaxed">
+                  {t(
+                    'যেকোনো বিষয় বা একাডেমিক ট্র্যাকের নির্ধারিত লেসন ও অনুশীলন ১০০% সম্পন্ন হলেই RH Learn-এর স্থায়ী Certificate ID সহ ডিজিটাল সার্টিফিকেট আনলক হবে।',
+                    'Complete 100% of required lessons and evaluations in any subject or track to unlock permanent, publicly verifiable RH Learn certificates.'
+                  )}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!certificateUnlocked}
-                  onClick={generateCertificate}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold disabled:opacity-45"
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to="/certificates"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#1B3B31] text-white dark:bg-[#D8B878] dark:text-[#0C1411] text-xs font-semibold min-h-[44px]"
                 >
-                  <FileBadge2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('সার্টিফিকেট তৈরি করুন', 'Generate Certificate')}</span>
-                </button>
-                {certificateUrl && (
-                  <a
-                    href={certificateUrl}
-                    download={`RH-Learn-Certificate-${(profile?.fullName || 'Scholar').replace(/\s+/g, '-')}.png`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 text-[#203A32] dark:text-[#D8B878] text-xs font-semibold"
-                  >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{t('PNG ডাউনলোড', 'Download PNG')}</span>
-                  </a>
-                )}
+                  <FileBadge2 className="w-4 h-4" aria-hidden="true" />
+                  <span>{t('সার্টিফিকেট পোর্টাল খুলুন', 'Open Certificates Portal')}</span>
+                </Link>
+                <Link
+                  to="/verify"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[#1B3B31]/20 dark:border-white/20 text-xs font-semibold min-h-[44px]"
+                >
+                  <span>{t('সার্টিফিকেট যাচাই', 'Verify Certificate')}</span>
+                </Link>
               </div>
             </div>
-
-            <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
-
-            {certificateUrl && (
-              <div className="rounded-xl overflow-hidden border border-[#202824]/15 dark:border-white/15">
-                <img
-                  src={certificateUrl}
-                  alt={t('RH Learn কৃতিত্ব সনদপত্র', 'RH Learn Achievement Certificate')}
-                  className="w-full max-w-2xl mx-auto h-auto block"
-                />
-              </div>
-            )}
           </section>
         </div>
       )}

@@ -15,7 +15,14 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+  setAuthSessionPersistence,
+} from '../lib/firebase';
 import {
   checkInDailyAttendance,
   ensureStarterCurriculumSeededIfEmpty,
@@ -55,21 +62,21 @@ interface AuthContextValue {
   adminRole: AdminRoleType | null;
   authReady: boolean;
   isEmailVerified: boolean;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (rememberMe?: boolean) => Promise<void>;
   registerWithEmail: (input: {
     fullName: string;
     email: string;
     password: string;
     phoneNumber?: string;
     collegeName?: string;
-    educationBoard: EducationBoard;
-    academicYear: AcademicYear;
+    educationBoard?: EducationBoard;
+    academicYear?: AcademicYear;
     sessionYear?: string;
-    groupId: HscGroupId;
+    groupId?: HscGroupId;
     accountRole?: AccountRole;
     referredBy?: string;
   }) => Promise<{ verificationSent: boolean }>;
-  loginWithEmail: (email: string, password: string) => Promise<void>;
+  loginWithEmail: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
@@ -135,6 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [adminRole, setAdminRole] = useState<AdminRoleType | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const isRegisteringRef = useRef(false);
+  const inFlightLoadRef = useRef<Map<string, Promise<void>>>(new Map());
 
   const flushPendingOfflineSync = async (): Promise<number> => {
     if (!auth.currentUser || (typeof navigator !== 'undefined' && !navigator.onLine)) return 0;
@@ -175,14 +183,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return syncedIds.length;
   };
 
-  const loadUserRecords = async (user: User) => {
+  const loadUserRecordsInternal = async (user: User) => {
     const userPath = `users/${user.uid}`;
+    const userDocRef = doc(db, 'users', user.uid);
     try {
-      const snap = await getDoc(doc(db, 'users', user.uid));
+      const snap = await getDoc(userDocRef);
       if (snap.exists()) {
         const data = snap.data();
         const resolvedClassId = (data.classId ||
-          academicYearToClassId(data.academicYear || 'HSC 1st Year')) as AcademicClassId;
+          academicYearToClassId(data.academicYear || 'Class 10')) as AcademicClassId;
         setProfile({
           uid: data.uid,
           fullName: data.fullName,
@@ -191,7 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           photoURL: data.photoURL || '',
           collegeName: data.collegeName || '',
           educationBoard: data.educationBoard,
-          classId: (resolvedClassId as string) === 'all' ? 'hsc-1st' : resolvedClassId,
+          classId: (resolvedClassId as string) === 'all' ? 'class-10' : resolvedClassId,
           academicYear: data.academicYear || classIdToAcademicYear(resolvedClassId),
           sessionYear: data.sessionYear || '',
           groupId: data.groupId || (isJuniorClass(resolvedClassId) ? 'general' : 'science'),
@@ -215,31 +224,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .slice(0, 120);
         const refCode = deriveReferralCode(user.uid);
         const pLinkCode = deriveParentLinkCode(user.uid);
-        await setDoc(doc(db, 'users', user.uid), {
-          uid: user.uid,
-          fullName: defaultName.length >= 2 ? defaultName : 'Student',
-          email: user.email.slice(0, 180),
-          phoneNumber: '',
-          photoURL: (user.photoURL || '').slice(0, 500),
-          collegeName: '',
-          educationBoard: 'Dhaka',
-          classId: 'hsc-1st',
-          academicYear: 'HSC 1st Year',
-          sessionYear: String(new Date().getFullYear()),
-          groupId: 'science',
-          selectedSubjectIds: [],
-          dailyTargetMinutes: 30,
-          lowDataMode: false,
-          accountRole: 'student',
-          referralCode: refCode,
-          referredBy: '',
-          parentLinkCode: pLinkCode,
-          linkedStudentUid: '',
-          status: 'active',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        const created = await getDoc(doc(db, 'users', user.uid));
+        try {
+          await setDoc(userDocRef, {
+            uid: user.uid,
+            fullName: defaultName.length >= 2 ? defaultName : 'RH Learn Student',
+            email: user.email.slice(0, 180),
+            phoneNumber: '',
+            photoURL: (user.photoURL || '').slice(0, 500),
+            collegeName: '',
+            educationBoard: 'Dhaka',
+            classId: 'class-10',
+            academicYear: 'Class 10',
+            sessionYear: String(new Date().getFullYear()),
+            groupId: 'science',
+            selectedSubjectIds: [],
+            dailyTargetMinutes: 30,
+            lowDataMode: false,
+            accountRole: 'student',
+            referralCode: refCode,
+            referredBy: '',
+            parentLinkCode: pLinkCode,
+            linkedStudentUid: '',
+            status: 'active',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (createErr) {
+          // If a parallel caller created the doc milliseconds earlier, read it cleanly
+          const retrySnap = await getDoc(userDocRef).catch(() => null);
+          if (!retrySnap?.exists()) {
+            throw createErr;
+          }
+        }
+        const created = await getDoc(userDocRef);
         if (created.exists()) {
           const d = created.data();
           setProfile({
@@ -250,11 +267,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             photoURL: d.photoURL || '',
             collegeName: d.collegeName || '',
             educationBoard: d.educationBoard,
-            classId: d.classId || 'hsc-1st',
-            academicYear: d.academicYear,
+            classId: d.classId || 'class-10',
+            academicYear: d.academicYear || 'Class 10',
             sessionYear: d.sessionYear || '',
-            groupId: d.groupId,
-            selectedSubjectIds: [],
+            groupId: d.groupId || 'science',
+            selectedSubjectIds: Array.isArray(d.selectedSubjectIds) ? d.selectedSubjectIds : [],
             dailyTargetMinutes: d.dailyTargetMinutes ?? 30,
             lowDataMode: Boolean(d.lowDataMode),
             accountRole: d.accountRole || 'student',
@@ -323,6 +340,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const loadUserRecords = async (user: User): Promise<void> => {
+    const existingPromise = inFlightLoadRef.current.get(user.uid);
+    if (existingPromise) {
+      return existingPromise;
+    }
+    const promise = loadUserRecordsInternal(user).finally(() => {
+      inFlightLoadRef.current.delete(user.uid);
+    });
+    inFlightLoadRef.current.set(user.uid, promise);
+    return promise;
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
@@ -354,7 +383,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('online', handleOnline);
   }, []);
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (rememberMe = true) => {
+    await setAuthSessionPersistence(rememberMe);
     const cred = await signInWithPopup(auth, googleProvider);
     await loadUserRecords(cred.user);
   };
@@ -362,6 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const registerWithEmail: AuthContextValue['registerWithEmail'] = async (input) => {
     isRegisteringRef.current = true;
     try {
+      await setAuthSessionPersistence(true);
       const cred = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
       try {
         await updateProfile(cred.user, { displayName: input.fullName.trim().slice(0, 120) });
@@ -369,7 +400,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Non-fatal
       }
 
-      const sanitized = sanitizeProfileInput({ ...input, accountRole: 'student' }, cred.user.uid);
+      const sanitized = sanitizeProfileInput(
+        {
+          academicYear: input.academicYear || 'Class 10',
+          groupId: input.groupId || 'science',
+          educationBoard: input.educationBoard || 'Dhaka',
+          ...input,
+          accountRole: 'student',
+        },
+        cred.user.uid
+      );
       const userEmail = (cred.user.email || input.email.trim()).slice(0, 180);
       await setDoc(doc(db, 'users', cred.user.uid), {
         uid: cred.user.uid,
@@ -419,7 +459,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const loginWithEmail = async (email: string, password: string) => {
+  const loginWithEmail = async (email: string, password: string, rememberMe = true) => {
+    await setAuthSessionPersistence(rememberMe);
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
     await loadUserRecords(cred.user);
   };
@@ -530,6 +571,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const path = `users/${uid}`;
     try {
+      const safeRole: AccountRole =
+        profile?.accountRole === 'teacher'
+          ? 'teacher'
+          : nextSanitized.accountRole === 'parent'
+          ? 'parent'
+          : 'student';
+
       await updateDoc(doc(db, 'users', uid), {
         fullName: nextSanitized.fullName,
         phoneNumber: nextSanitized.phoneNumber,
@@ -543,7 +591,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         selectedSubjectIds: restoredSubjectIds,
         dailyTargetMinutes: nextSanitized.dailyTargetMinutes,
         lowDataMode: nextSanitized.lowDataMode,
-        accountRole: nextSanitized.accountRole,
+        accountRole: safeRole,
         referralCode: nextSanitized.referralCode,
         referredBy: nextSanitized.referredBy,
         parentLinkCode: nextSanitized.parentLinkCode,

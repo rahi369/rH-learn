@@ -13,7 +13,9 @@ import { LanguageProvider } from './context/LanguageContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
+import { AboutDeveloperPage } from './pages/AboutDeveloperPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
+import { VerifyCertificatePage } from './pages/VerifyCertificatePage';
 import { DashboardPage } from './pages/student/DashboardPage';
 import {
   BoardQuestionsPage,
@@ -47,6 +49,7 @@ import { StudyPlannerPage } from './pages/student/StudyPlannerPage';
 import { TeacherPortalPage } from './pages/student/TeacherPortalPage';
 import { ParentPortalPage } from './pages/student/ParentPortalPage';
 import { SupportHelpdeskPage } from './pages/student/SupportHelpdeskPage';
+import { CertificatesPage } from './pages/student/CertificatesPage';
 import { AdminPanel } from './pages/admin/AdminPanel';
 
 function RequireStudentAuth({ children }: { children: React.ReactElement }) {
@@ -104,9 +107,13 @@ export default function App() {
                 <Routes>
                   {/* Public & Auth Routes */}
                   <Route path="/" element={<LandingPage />} />
+                  <Route path="/about" element={<AboutDeveloperPage />} />
+                  <Route path="/developer" element={<AboutDeveloperPage />} />
                   <Route path="/login" element={<AuthPage mode="login" />} />
                   <Route path="/register" element={<AuthPage mode="register" />} />
                   <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                  <Route path="/verify" element={<VerifyCertificatePage />} />
+                  <Route path="/verify/:certId" element={<VerifyCertificatePage />} />
 
                   {/* Authenticated Student Workspace Routes */}
                   <Route path="/dashboard" element={<RequireStudentAuth><DashboardPage /></RequireStudentAuth>} />
@@ -128,6 +135,7 @@ export default function App() {
                   <Route path="/exams" element={<RequireStudentAuth><ExamsPage /></RequireStudentAuth>} />
                   <Route path="/exams/:id" element={<RequireStudentAuth><ExamsPage /></RequireStudentAuth>} />
                   <Route path="/results" element={<RequireStudentAuth><ResultsPage /></RequireStudentAuth>} />
+                  <Route path="/certificates" element={<RequireStudentAuth><CertificatesPage /></RequireStudentAuth>} />
                   <Route path="/progress" element={<RequireStudentAuth><ProgressPage /></RequireStudentAuth>} />
                   <Route path="/bookmarks" element={<RequireStudentAuth><BookmarksPage /></RequireStudentAuth>} />
                   <Route path="/notifications" element={<RequireStudentAuth><NotificationsPage /></RequireStudentAuth>} />

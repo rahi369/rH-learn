@@ -17,12 +17,14 @@ import {
   Moon,
   Globe,
   Award,
+  BadgeCheck,
   BookMarked,
   CalendarDays,
   Compass,
   Flame,
   GraduationCap,
   HelpCircle,
+  Info,
   Landmark,
   Layers,
   LifeBuoy,
@@ -178,6 +180,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
       title: t('রিপোর্ট ও পোর্টাল', 'Progress & Portals'),
       items: [
         { path: '/results', label: t('ফলাফল', 'Results'), icon: Award },
+        { path: '/certificates', label: t('সার্টিফিকেট ও যাচাই', 'Certificates & Verify'), icon: BadgeCheck },
         { path: '/progress', label: t('অগ্রগতি ও প্রেডিকশন', 'Progress & Analytics'), icon: BarChart3 },
         { path: '/bookmarks', label: t('বুকমার্ক ও ভুল প্রশ্ন', 'Bookmarks'), icon: Bookmark },
         { path: '/notifications', label: t('নোটিফিকেশন', 'Notifications'), icon: Bell, badge: unreadCount },
@@ -213,7 +216,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
     <div className="relative z-10 min-h-screen flex bg-transparent text-[#1B2420] dark:text-[#F2EFE9]">
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-[60] bg-[#0B1410]/60 backdrop-blur-[3px] lg:hidden touch-none overscroll-none select-none"
+          className="no-print fixed inset-0 z-[60] bg-[#0B1410]/60 backdrop-blur-[3px] lg:hidden touch-none overscroll-none select-none"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -226,7 +229,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
       <aside
         role={sidebarOpen ? 'dialog' : undefined}
         aria-modal={sidebarOpen ? 'true' : undefined}
-        className={`fixed inset-y-0 left-0 z-[70] w-68 bg-[#FFFFFF]/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-r border-[#1B3B31]/10 dark:border-white/10 flex flex-col transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-[70] w-68 bg-[#FFFFFF]/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-r border-[#1B3B31]/10 dark:border-white/10 flex flex-col transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full pointer-events-none lg:pointer-events-auto'
         }`}
       >
@@ -262,10 +265,10 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
                     key={item.path}
                     to={item.path}
                     onClick={() => setSidebarOpen(false)}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-[40px] whitespace-nowrap ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-[44px] whitespace-nowrap ${
                       active
-                        ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
-                        : 'text-[#202824]/75 dark:text-[#F2EFE9]/75 hover:bg-[#F7F5F0] dark:hover:bg-white/5 hover:text-[#202824] dark:hover:text-white'
+                        ? 'bg-[#1B3B31] text-white dark:bg-[#D8B878] dark:text-[#0C1411]'
+                        : 'text-[#1B2420]/80 dark:text-[#F2EFE9]/80 hover:bg-[#F5F2EB] dark:hover:bg-white/5 hover:text-[#1B2420] dark:hover:text-white'
                     }`}
                   >
                     <span className="flex items-center gap-3 min-w-0">
@@ -276,8 +279,8 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
                       <span
                         className={`font-mono text-[11px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
                           active
-                            ? 'bg-white/20 text-white dark:bg-[#101714]/20 dark:text-[#101714]'
-                            : 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
+                            ? 'bg-white/20 text-white dark:bg-[#0C1411]/20 dark:text-[#0C1411]'
+                            : 'bg-[#1B3B31] text-white dark:bg-[#D8B878] dark:text-[#0C1411]'
                         }`}
                       >
                         {item.badge > 9 ? '9+' : item.badge}
@@ -290,13 +293,13 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
           ))}
         </nav>
 
-        <div className="p-3 border-t border-[#202824]/10 dark:border-white/10 space-y-2 shrink-0">
+        <div className="p-3 border-t border-[#1B3B31]/10 dark:border-white/10 space-y-2 shrink-0">
           <PWAInstallButton fullWidth />
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={toggleLang}
-              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border border-[#202824]/12 dark:border-white/12 hover:bg-[#F7F5F0] dark:hover:bg-white/5 transition-colors min-h-[38px]"
+              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border border-[#1B3B31]/12 dark:border-white/12 hover:bg-[#F5F2EB] dark:hover:bg-white/5 transition-colors min-h-[44px]"
             >
               <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{lang === 'bn' ? 'English' : 'বাংলা'}</span>
@@ -304,7 +307,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border border-[#202824]/12 dark:border-white/12 hover:bg-[#F7F5F0] dark:hover:bg-white/5 transition-colors min-h-[38px]"
+              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border border-[#1B3B31]/12 dark:border-white/12 hover:bg-[#F5F2EB] dark:hover:bg-white/5 transition-colors min-h-[44px]"
             >
               {theme === 'light' ? (
                 <>
@@ -319,11 +322,19 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
               )}
             </button>
           </div>
+          <Link
+            to="/about"
+            onClick={() => setSidebarOpen(false)}
+            className="flex items-center justify-center gap-1.5 w-full px-3 py-2 rounded-lg text-xs font-medium border border-[#1B3B31]/12 dark:border-white/12 text-[#1B2420]/75 dark:text-[#F2EFE9]/75 hover:bg-[#F5F2EB] dark:hover:bg-white/5 transition-colors min-h-[44px]"
+          >
+            <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('RH Learn ও নির্মাতা', 'About RH Learn')}</span>
+          </Link>
           {firebaseUser ? (
             <button
               type="button"
               onClick={handleLogout}
-              className="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-lg text-xs font-semibold border border-[#202824]/15 dark:border-white/15 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300 transition-colors min-h-[38px]"
+              className="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-lg text-xs font-semibold border border-[#1B3B31]/15 dark:border-white/15 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300 transition-colors min-h-[44px]"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('লগআউট', 'Sign Out')}</span>
@@ -331,7 +342,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
           ) : (
             <Link
               to="/login"
-              className="flex items-center justify-center w-full px-3 py-2 rounded-lg text-xs font-semibold bg-[#203A32]/10 text-[#203A32] dark:bg-white/10 dark:text-[#D8B878] hover:bg-[#203A32]/15 dark:hover:bg-white/15 transition-colors min-h-[38px]"
+              className="flex items-center justify-center w-full px-3 py-2 rounded-lg text-xs font-semibold bg-[#1B3B31]/10 text-[#1B3B31] dark:bg-white/10 dark:text-[#D8B878] hover:bg-[#1B3B31]/15 dark:hover:bg-white/15 transition-colors min-h-[44px]"
             >
               {t('লগইন / অ্যাকাউন্ট', 'Sign In / Account')}
             </Link>
@@ -340,13 +351,13 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
       </aside>
 
       <div ref={contentShellRef} className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 px-3 sm:px-8 border-b border-[#1B3B31]/10 dark:border-white/10 bg-[#FFFFFF]/88 dark:bg-[#131F1B]/88 backdrop-blur-md flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
+        <header className="no-print h-16 px-3 sm:px-8 border-b border-[#1B3B31]/10 dark:border-white/10 bg-[#FFFFFF]/88 dark:bg-[#131F1B]/88 backdrop-blur-md flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label={t('সাইডবার খুলুন', 'Open navigation')}
-              className="lg:hidden inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-[#202824]/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+              className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg border border-[#1B3B31]/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -414,7 +425,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 pb-20 md:pb-8 max-w-5xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-8 pb-24 md:pb-8 max-w-5xl w-full mx-auto">
           {children}
         </main>
       </div>
@@ -423,7 +434,7 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
       <nav
         ref={bottomNavRef}
         aria-label={t('দ্রুত নেভিগেশন', 'Quick Bottom Navigation')}
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 border-t border-[#1B3B31]/10 dark:border-white/10 backdrop-blur-md grid grid-cols-5"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-[#FFFFFF]/92 dark:bg-[#131F1B]/92 border-t border-[#1B3B31]/10 dark:border-white/10 backdrop-blur-md grid grid-cols-5"
       >
         {mobileBottomTabs.map((tab) => {
           const Icon = tab.icon;
@@ -432,14 +443,14 @@ export function StudentLayout({ title, subtitle, children }: StudentLayoutProps)
             <Link
               key={tab.path}
               to={tab.path}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+              className={`flex flex-col items-center justify-center gap-1 min-h-[44px] text-[10px] font-medium transition-colors ${
                 active
-                  ? 'text-[#203A32] dark:text-[#D8B878] font-semibold'
-                  : 'text-[#202824]/65 dark:text-[#F2EFE9]/65'
+                  ? 'text-[#1B3B31] dark:text-[#D8B878] font-semibold'
+                  : 'text-[#1B2420]/65 dark:text-[#F2EFE9]/65'
               }`}
             >
               <Icon className="w-4 h-4" aria-hidden="true" />
-              <span className="truncate max-w-[58px]">{tab.label}</span>
+              <span className="truncate max-w-[60px]">{tab.label}</span>
             </Link>
           );
         })}

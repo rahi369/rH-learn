@@ -26,9 +26,16 @@
   html {
     font-family: var(--font-body);
     scroll-behavior: smooth;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  body {
+    overflow-x: clip;
+    color: var(--rh-text);
   }
 
   .dark body {
@@ -78,5 +85,27 @@
   }
   button:not(:disabled):active {
     transform: none !important;
+  }
+}
+
+@media print {
+  @page {
+    size: landscape;
+    margin: 10mm;
+  }
+  html, body {
+    background: #FFFFFF !important;
+    color: #1B2420 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-certificate-sheet {
+    box-shadow: none !important;
+    border-color: #1B3B31 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

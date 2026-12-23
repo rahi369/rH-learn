@@ -25,6 +25,7 @@ import {
   LogOut,
   Menu,
   X,
+  Award,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PwaControls';
@@ -46,8 +47,8 @@ export function canAccessAdminSection(role: AdminRoleType | null, sectionKey: st
     question_manager: new Set(['', 'questions', 'cq', 'board-questions', 'english-ssc', 'exams']),
     teacher: new Set(['', 'questions', 'cq', 'english-ssc', 'exams', 'ecosystem', 'moderation']),
     moderator: new Set(['', 'moderation', 'students', 'notices']),
-    support_manager: new Set(['', 'support', 'students', 'notices']),
-    analyst: new Set(['', 'reports', 'audit-logs', 'students']),
+    support_manager: new Set(['', 'support', 'students', 'certificates', 'notices']),
+    analyst: new Set(['', 'reports', 'audit-logs', 'students', 'certificates']),
     exam_manager: new Set(['', 'exams', 'english-ssc', 'questions', 'reports']),
     viewer: new Set(['', 'reports']),
   };
@@ -116,6 +117,7 @@ export function AdminLayout({ title, children }: AdminLayoutProps) {
     { key: 'ecosystem', label: t('লেসন, ভিডিও ও লাইব্রেরি', 'Lessons & Library'), icon: BookMarked },
     { key: 'moderation', label: t('মডারেশন ও রিপোর্ট', 'Moderation & Reports'), icon: Flag },
     { key: 'support', label: t('সাপোর্ট ও নিরাপত্তা', 'Support & Security'), icon: LifeBuoy },
+    { key: 'certificates', label: t('সার্টিফিকেট ব্যবস্থাপনা', 'Certificates'), icon: Award },
     { key: 'notices', label: t('নোটিশ বোর্ড', 'Notices'), icon: Megaphone },
     { key: 'reports', label: t('রিপোর্ট ও বিশ্লেষণ', 'Analytics'), icon: BarChart3 },
     { key: 'roles', label: t('অ্যাডমিন রোল', 'Admin Roles'), icon: ShieldCheck },

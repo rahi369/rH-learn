@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { Database, Download, Eye, Mail, ShieldAlert, Trash2, X } from 'lucide-react';
 import { AdminLayout, canAccessAdminSection } from '../../components/AdminLayout';
 import { useLanguage } from '../../context/LanguageContext';
 import { isBootstrappedAdminEmail, useAuth } from '../../context/AuthContext';
 import { ALL_CLASS_OPTIONS } from '../../data/schoolCurriculumPack';
+import { useModalOverlayLock } from '../../hooks/useModalOverlayLock';
 import { academicYearToClassId } from '../../services/studyExtrasService';
+import { formatFirebaseAuthError } from '../../utils/authErrorMessages';
 import {
   assignAdminRole,
   deleteNoticeDoc,
@@ -62,6 +65,7 @@ import {
   AdminSscEnglishSection,
 } from './AdminBooksAndEnglish';
 import {
+  AdminCertificatesSection,
   AdminEcosystemSection,
   AdminModerationSection,
   AdminPlatformSettingsSection,
@@ -170,7 +174,7 @@ export function AdminPanel() {
                     try {
                       await refreshUserStatus();
                     } catch (err) {
-                      setAuthActionError(err instanceof Error ? err.message : String(err));
+                      setAuthActionError(formatFirebaseAuthError(err, t).message);
                     } finally {
                       setAuthBusy(false);
                     }
@@ -189,7 +193,7 @@ export function AdminPanel() {
                       await resendVerificationEmail();
                       setAuthActionMsg(t('ভেরিফিকেশন লিংক ইমেইলে পাঠানো হয়েছে।', 'Verification email sent.'));
                     } catch (err) {
-                      setAuthActionError(err instanceof Error ? err.message : String(err));
+                      setAuthActionError(formatFirebaseAuthError(err, t).message);
                     } finally {
                       setAuthBusy(false);
                     }
@@ -211,7 +215,7 @@ export function AdminPanel() {
                       if (firebaseUser) await logout();
                       await signInWithGoogle();
                     } catch (err) {
-                      setAuthActionError(err instanceof Error ? err.message : String(err));
+                      setAuthActionError(formatFirebaseAuthError(err, t).message);
                     } finally {
                       setAuthBusy(false);
                     }
@@ -254,6 +258,7 @@ export function AdminPanel() {
     ecosystem: t('লেসন, ভিডিও ও লাইব্রেরি', 'Lessons, Videos & Library'),
     moderation: t('মডারেশন ও রিপোর্ট', 'Moderation & Reports'),
     support: t('সাপোর্ট ও নিরাপত্তা লগ', 'Support Tickets & Security Logs'),
+    certificates: t('সার্টিফিকেট ব্যবস্থাপনা', 'Digital Certificates'),
     notices: t('নোটিশ বোর্ড', 'Notice Management'),
     reports: t('রিপোর্ট ও বিশ্লেষণ', 'Analytics'),
     roles: t('অ্যাডমিন রোল', 'Admin Roles'),
@@ -291,6 +296,7 @@ export function AdminPanel() {
           {subpath === 'ecosystem' && <AdminEcosystemSection actor={actor} />}
           {subpath === 'moderation' && <AdminModerationSection actor={actor} />}
           {subpath === 'support' && <AdminSupportAndSecuritySection actor={actor} />}
+          {subpath === 'certificates' && <AdminCertificatesSection actor={actor} />}
           {subpath === 'exams' && <AdminExamsSection actor={actor} />}
           {subpath === 'notices' && <AdminNoticesSection actor={actor} />}
           {subpath === 'reports' && <AdminReportsSection />}
@@ -459,6 +465,10 @@ function AdminStudentsSection({ actor }: { actor: { uid: string; email: string; 
   } | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
+  useModalOverlayLock(Boolean(inspectedStudent), () => setInspectedStudent(null), {
+    lockRoot: true,
+  });
+
   const load = () => void fetchAllStudents().then(setStudents).catch(console.error);
   useEffect(load, []);
 
@@ -607,9 +617,18 @@ function AdminStudentsSection({ actor }: { actor: { uid: string; email: string; 
         )}
       </div>
 
-      {inspectedStudent && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-xl border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+      {inspectedStudent &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setInspectedStudent(null)}
+            className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl rounded-xl border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] p-6 space-y-5 max-h-[90vh] overflow-y-auto overscroll-contain shadow-2xl"
+            >
             <div className="flex items-start justify-between gap-4 border-b border-[#202824]/10 dark:border-white/10 pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold">{inspectedStudent.fullName}</h3>
@@ -685,7 +704,7 @@ function AdminStudentsSection({ actor }: { actor: { uid: string; email: string; 
                       await resetPassword(inspectedStudent.email);
                       setResetNotice(t('নিরাপদ পাসওয়ার্ড রিসেট ইমেইল পাঠানো হয়েছে।', 'Password reset email sent safely.'));
                     } catch (err) {
-                      setResetNotice(err instanceof Error ? err.message : 'Failed');
+                      setResetNotice(formatFirebaseAuthError(err, t).message);
                     }
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#202824]/20 dark:border-white/20 text-xs font-semibold"
@@ -756,7 +775,8 @@ function AdminStudentsSection({ actor }: { actor: { uid: string; email: string; 
               ) : null}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

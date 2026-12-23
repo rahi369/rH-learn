@@ -869,3 +869,53 @@ export interface EnglishTaskItem {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface DeveloperProfileConfig {
+  developerName: string;
+  roleTitleBn: string;
+  roleTitleEn: string;
+  platformName: string;
+  tagline: string;
+  shortBioBn: string;
+  shortBioEn: string;
+  missionBn: string;
+  missionEn: string;
+  visionBn: string;
+  visionEn: string;
+  publicContactNoteBn: string;
+  publicContactNoteEn: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface AiAssistantConfig {
+  enabled: boolean;
+  assistantTitleBn: string;
+  assistantTitleEn: string;
+  allowDeveloperBioResponses: boolean;
+  strictPrivacyMode: boolean;
+  customSystemNotes: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface CertificateRecord {
+  id: string;
+  certificateId: string;
+  userId: string;
+  studentName: string;
+  classId: AcademicClassId;
+  className: string;
+  courseId: string;
+  courseNameBn: string;
+  courseNameEn: string;
+  completionDate: string;
+  completionPercent: number;
+  issuedBy: string;
+  founderDeveloper: string;
+  status: 'active' | 'revoked';
+  revokedReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+

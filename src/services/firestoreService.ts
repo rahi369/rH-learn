@@ -65,12 +65,17 @@ import {
   DEFAULT_SSC_ENGLISH_BLUEPRINT,
 } from '../data/class10/class10EnglishBank';
 import {
+  DEFAULT_AI_ASSISTANT_CONFIG,
+  DEFAULT_DEVELOPER_PROFILE,
+} from '../data/developerProfile';
+import {
   AcademicClass,
   AcademicClassId,
   AcademicGroup,
   AcademicYear,
   AdminRoleRecord,
   AdminRoleType,
+  AiAssistantConfig,
   AppSettings,
   AssignmentSubmission,
   AttendanceLog,
@@ -78,6 +83,7 @@ import {
   BoardQuestion,
   Book,
   Bookmark,
+  CertificateRecord,
   Chapter,
   CommunityComment,
   CommunityGroupTag,
@@ -86,6 +92,7 @@ import {
   CqQuestion,
   CustomExamRecord,
   DailyTaskLog,
+  DeveloperProfileConfig,
   DoubtPost,
   DoubtReply,
   EnglishBlueprintSection,
@@ -821,6 +828,7 @@ function hydrateBoardQuestionDoc(d: QueryDocumentSnapshot<DocumentData>): BoardQ
     groupId: x.groupId,
     subjectId: x.subjectId,
     chapterId: x.chapterId || '',
+    topicId: x.topicId || undefined,
     unitLabel: x.unitLabel || undefined,
     questionType: x.questionType,
     content: x.content,
@@ -2331,6 +2339,7 @@ export async function upsertCqQuestion(
     bookId: data.bookId ? data.bookId.slice(0, 64) : undefined,
     classId: data.classId ? data.classId.slice(0, 32) : undefined,
     source: data.source.slice(0, 180),
+    sourceCategory: data.sourceCategory,
     verificationStatus: data.verificationStatus,
     isPublished: data.isPublished,
   });
@@ -2457,6 +2466,7 @@ export async function upsertBoardQuestion(
     groupId: data.groupId,
     subjectId: data.subjectId,
     chapterId: (data.chapterId || '').slice(0, 64),
+    topicId: data.topicId ? data.topicId.slice(0, 64) : undefined,
     unitLabel: data.unitLabel ? data.unitLabel.slice(0, 80) : undefined,
     questionType: data.questionType,
     content: data.content.slice(0, 4000),
@@ -2741,6 +2751,7 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
     existingClasses,
     existingGroups,
     existingSubjects,
+    existingBooks,
     existingChapters,
     existingTopics,
     existingQuestions,
@@ -2750,10 +2761,13 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
     existingNotices,
     existingLessons,
     existingResources,
+    existingEnglishTasks,
+    existingEnglishBlueprints,
   ] = await Promise.all([
     fetchExistingDocIds('classes'),
     fetchExistingDocIds('groups'),
     fetchExistingDocIds('subjects'),
+    fetchExistingDocIds('books'),
     fetchExistingDocIds('chapters'),
     fetchExistingDocIds('topics'),
     fetchExistingDocIds('questions'),
@@ -2763,6 +2777,8 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
     fetchExistingDocIds('notices'),
     fetchExistingDocIds('lessons'),
     fetchExistingDocIds('resources'),
+    fetchExistingDocIds('english_tasks'),
+    fetchExistingDocIds('english_blueprints'),
   ]);
 
   const parentOps: BatchWriteOp[] = [];
@@ -2833,8 +2849,9 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
     ...HSC_CHAPTERS_PACK,
     ...SCHOOL_CHAPTERS_PACK,
     ...EXTRA_CURRICULUM_CHAPTERS,
+    ...CLASS10_CHAPTERS_PACK,
   ];
-  const combinedTopics = [...HSC_TOPICS_PACK, ...SCHOOL_TOPICS_PACK];
+  const combinedTopics = [...HSC_TOPICS_PACK, ...SCHOOL_TOPICS_PACK, ...CLASS10_TOPICS_PACK];
   const combinedMcqs = [
     ...HSC_MCQS_PACK,
     ...SCHOOL_MCQS_PACK,
@@ -2845,6 +2862,7 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
     ...HSC_EXAMS_PACK,
     ...SCHOOL_EXAMS_PACK,
     ...TEN_YEAR_MODEL_EXAMS,
+    ...CLASS10_EXAMS_PACK,
   ];
   const combinedBoardQs = [
     ...HSC_BOARD_QUESTIONS_PACK,
@@ -2855,44 +2873,65 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
   const combinedResources = [...HSC_RESOURCES_PACK, ...SCHOOL_RESOURCES_PACK];
 
   const subjectOps: BatchWriteOp[] = [];
+  const queuedSubjectIds = new Set<string>();
   for (const s of combinedSubjects) {
-    if (!existingSubjects.has(s.id)) {
+    if (!existingSubjects.has(s.id) && !queuedSubjectIds.has(s.id)) {
+      queuedSubjectIds.add(s.id);
       subjectOps.push({ collectionName: 'subjects', id: s.id, data: { ...s } });
     }
   }
   if (subjectOps.length > 0) await commitBatchedInserts(subjectOps);
 
   const chapterOps: BatchWriteOp[] = [];
+  const queuedBookIds = new Set<string>();
+  for (const b of CLASS10_BOOKS_PACK) {
+    if (!existingBooks.has(b.id) && !queuedBookIds.has(b.id)) {
+      queuedBookIds.add(b.id);
+      chapterOps.push({ collectionName: 'books', id: b.id, data: { ...b } });
+    }
+  }
+  const queuedChapterIds = new Set<string>();
   for (const ch of combinedChapters) {
-    if (!existingChapters.has(ch.id)) {
+    if (!existingChapters.has(ch.id) && !queuedChapterIds.has(ch.id)) {
+      queuedChapterIds.add(ch.id);
       chapterOps.push({ collectionName: 'chapters', id: ch.id, data: { ...ch } });
     }
   }
   if (chapterOps.length > 0) await commitBatchedInserts(chapterOps);
 
   const contentOps: BatchWriteOp[] = [];
+  const queuedTopicIds = new Set<string>();
   for (const tp of combinedTopics) {
-    if (!existingTopics.has(tp.id)) {
+    if (!existingTopics.has(tp.id) && !queuedTopicIds.has(tp.id)) {
+      queuedTopicIds.add(tp.id);
       contentOps.push({ collectionName: 'topics', id: tp.id, data: { ...tp } });
     }
   }
+  const queuedMcqIds = new Set<string>();
   for (const { id, ...mcqData } of combinedMcqs) {
-    if (!existingQuestions.has(id)) {
+    if (!existingQuestions.has(id) && !queuedMcqIds.has(id)) {
+      queuedMcqIds.add(id);
       contentOps.push({ collectionName: 'questions', id, data: mcqData });
     }
   }
+  const queuedCqIds = new Set<string>();
   for (const { id, ...cqData } of combinedCqs) {
-    if (!existingCqs.has(id)) {
+    if (!existingCqs.has(id) && !queuedCqIds.has(id)) {
+      queuedCqIds.add(id);
       contentOps.push({ collectionName: 'cq_questions', id, data: cqData });
     }
   }
+  const queuedExamIds = new Set<string>();
   for (const { id, ...examData } of combinedExams) {
-    if (!existingExams.has(id)) {
+    if (!existingExams.has(id) && !queuedExamIds.has(id)) {
+      queuedExamIds.add(id);
       contentOps.push({ collectionName: 'exams', id, data: examData });
     }
   }
+  const queuedBqIds = new Set<string>();
   for (const { id, ...bqData } of combinedBoardQs) {
-    if (!existingBoardQs.has(id)) {
+    if (!existingBoardQs.has(id) && !queuedBqIds.has(id)) {
+      queuedBqIds.add(id);
       contentOps.push({ collectionName: 'board_questions', id, data: bqData });
     }
   }
@@ -2904,6 +2943,12 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
   for (const res of combinedResources) {
     if (!existingResources.has(res.id)) {
       contentOps.push({ collectionName: 'resources', id: res.id, data: { ...res } });
+    }
+  }
+  for (const engTask of CLASS10_ENGLISH_TASKS_PACK) {
+    if (!existingEnglishTasks.has(engTask.id)) {
+      const { createdAt: _c, updatedAt: _u, ...restTask } = engTask;
+      contentOps.push({ collectionName: 'english_tasks', id: engTask.id, data: restTask });
     }
   }
 
@@ -2940,13 +2985,30 @@ export async function seedStarterHscCurriculum(actor: { uid: string; email: stri
     await commitBatchedInserts(contentOps);
   }
 
+  if (!existingEnglishBlueprints.has(DEFAULT_SSC_ENGLISH_BLUEPRINT.id)) {
+    await setDoc(
+      doc(db, 'english_blueprints', DEFAULT_SSC_ENGLISH_BLUEPRINT.id),
+      {
+        id: DEFAULT_SSC_ENGLISH_BLUEPRINT.id,
+        classId: DEFAULT_SSC_ENGLISH_BLUEPRINT.classId,
+        titleBn: DEFAULT_SSC_ENGLISH_BLUEPRINT.titleBn.slice(0, 180),
+        titleEn: DEFAULT_SSC_ENGLISH_BLUEPRINT.titleEn.slice(0, 180),
+        paper1TotalMarks: DEFAULT_SSC_ENGLISH_BLUEPRINT.paper1TotalMarks,
+        paper2TotalMarks: DEFAULT_SSC_ENGLISH_BLUEPRINT.paper2TotalMarks,
+        sections: DEFAULT_SSC_ENGLISH_BLUEPRINT.sections,
+        updatedBy: actor.uid,
+        updatedAt: serverTimestamp(),
+      }
+    );
+  }
+
   await logAdminAudit({
     actorUid: actor.uid,
     actorEmail: actor.email,
     action: 'SEED_STARTER_CURRICULUM',
     targetCollection: 'subjects',
-    targetId: 'nctb-class6-12-pack-v5',
-    summary: `Synced full NCTB Class 6-12 & 10-year board archive (${subjectOps.length} subjects, ${chapterOps.length} chapters, ${contentOps.length} items added)`,
+    targetId: 'nctb-class6-12-pack-v6',
+    summary: `Synced full NCTB Class 6-12, Class 10 books/English blueprint & board archive (${subjectOps.length} subjects, ${chapterOps.length} books/chapters, ${contentOps.length} items added)`,
   });
 }
 
@@ -2963,8 +3025,9 @@ export async function ensureStarterCurriculumSeededIfEmpty(actor: { uid: string;
       return;
     }
 
-    const [subjCount, chapCount, mcqCount, bqCount, cqCount, examCount, lessonCount, resCount] = await Promise.all([
+    const [subjCount, bookCount, chapCount, mcqCount, bqCount, cqCount, examCount, lessonCount, resCount, engCount] = await Promise.all([
       getCountFromServer(collection(db, 'subjects')),
+      getCountFromServer(collection(db, 'books')),
       getCountFromServer(collection(db, 'chapters')),
       getCountFromServer(collection(db, 'questions')),
       getCountFromServer(collection(db, 'board_questions')),
@@ -2972,11 +3035,24 @@ export async function ensureStarterCurriculumSeededIfEmpty(actor: { uid: string;
       getCountFromServer(collection(db, 'exams')),
       getCountFromServer(collection(db, 'lessons')),
       getCountFromServer(collection(db, 'resources')),
+      getCountFromServer(collection(db, 'english_tasks')),
     ]);
 
+    const uniqueChapterIds = new Set([
+      ...HSC_CHAPTERS_PACK.map((c) => c.id),
+      ...SCHOOL_CHAPTERS_PACK.map((c) => c.id),
+      ...EXTRA_CURRICULUM_CHAPTERS.map((c) => c.id),
+      ...CLASS10_CHAPTERS_PACK.map((c) => c.id),
+    ]);
+    const uniqueExamIds = new Set([
+      ...HSC_EXAMS_PACK.map((e) => e.id),
+      ...SCHOOL_EXAMS_PACK.map((e) => e.id),
+      ...TEN_YEAR_MODEL_EXAMS.map((e) => e.id),
+      ...CLASS10_EXAMS_PACK.map((e) => e.id),
+    ]);
     const expectedSubjects = HSC_SUBJECTS_PACK.length + SCHOOL_SUBJECTS_PACK.length;
-    const expectedChapters =
-      HSC_CHAPTERS_PACK.length + SCHOOL_CHAPTERS_PACK.length + EXTRA_CURRICULUM_CHAPTERS.length;
+    const expectedBooks = CLASS10_BOOKS_PACK.length;
+    const expectedChapters = uniqueChapterIds.size;
     const expectedMcqs =
       HSC_MCQS_PACK.length + SCHOOL_MCQS_PACK.length + TEN_YEAR_BOARD_MCQS.length;
     const expectedBoardQs =
@@ -2984,20 +3060,22 @@ export async function ensureStarterCurriculumSeededIfEmpty(actor: { uid: string;
       SCHOOL_BOARD_QUESTIONS_PACK.length +
       TEN_YEAR_BOARD_QUESTIONS.length;
     const expectedCqs = HSC_CQS_PACK.length + SCHOOL_CQS_PACK.length;
-    const expectedExams =
-      HSC_EXAMS_PACK.length + SCHOOL_EXAMS_PACK.length + TEN_YEAR_MODEL_EXAMS.length;
+    const expectedExams = uniqueExamIds.size;
     const expectedLessons = HSC_LESSONS_PACK.length + SCHOOL_LESSONS_PACK.length;
     const expectedResources = HSC_RESOURCES_PACK.length + SCHOOL_RESOURCES_PACK.length;
+    const expectedEngTasks = CLASS10_ENGLISH_TASKS_PACK.length;
 
     if (
       subjCount.data().count < expectedSubjects ||
+      bookCount.data().count < expectedBooks ||
       chapCount.data().count < expectedChapters ||
       mcqCount.data().count < expectedMcqs ||
       bqCount.data().count < expectedBoardQs ||
       cqCount.data().count < expectedCqs ||
       examCount.data().count < expectedExams ||
       lessonCount.data().count < expectedLessons ||
-      resCount.data().count < expectedResources
+      resCount.data().count < expectedResources ||
+      engCount.data().count < expectedEngTasks
     ) {
       await seedStarterHscCurriculum(actor);
     }
@@ -4055,6 +4133,7 @@ export async function bulkImportCqQuestions(
           bookId: item.bookId,
           classId: item.classId,
           source: (item.source || 'Bulk Import').slice(0, 180),
+          sourceCategory: item.sourceCategory,
           verificationStatus: item.verificationStatus || 'pending',
           isPublished: true,
           createdAt: serverTimestamp(),
@@ -4097,6 +4176,7 @@ export async function bulkImportBoardQuestions(
           groupId: item.groupId,
           subjectId: item.subjectId,
           chapterId: (item.chapterId || '').slice(0, 64),
+          topicId: item.topicId ? item.topicId.slice(0, 64) : undefined,
           unitLabel: item.unitLabel?.slice(0, 80),
           questionType: item.questionType,
           content: item.content.slice(0, 4000),
@@ -5039,8 +5119,8 @@ export async function saveEnglishBlueprint(
       stripUndefinedFields({
         id,
         classId: data.classId,
-        titleBn: data.titleBn.slice(0, 200),
-        titleEn: data.titleEn.slice(0, 200),
+        titleBn: data.titleBn.slice(0, 180),
+        titleEn: data.titleEn.slice(0, 180),
         paper1TotalMarks: data.paper1TotalMarks,
         paper2TotalMarks: data.paper2TotalMarks,
         sections: data.sections,
@@ -5191,6 +5271,348 @@ export async function deleteEnglishTask(id: string, actor: { uid: string; email:
   }
 }
 
+// -----------------------------------------------------------------------------
+// Developer Profile & AI Assistant Config (app_settings/developer_profile & ai_config)
+// -----------------------------------------------------------------------------
 
+export async function fetchDeveloperProfile(): Promise<DeveloperProfileConfig> {
+  try {
+    const snap = await getDoc(doc(db, 'app_settings', 'developer_profile'));
+    if (snap.exists()) {
+      const x = snap.data();
+      return {
+        developerName: x.developerName || DEFAULT_DEVELOPER_PROFILE.developerName,
+        roleTitleBn: x.roleTitleBn || DEFAULT_DEVELOPER_PROFILE.roleTitleBn,
+        roleTitleEn: x.roleTitleEn || DEFAULT_DEVELOPER_PROFILE.roleTitleEn,
+        platformName: x.platformName || DEFAULT_DEVELOPER_PROFILE.platformName,
+        tagline: x.tagline || DEFAULT_DEVELOPER_PROFILE.tagline,
+        shortBioBn: x.shortBioBn || DEFAULT_DEVELOPER_PROFILE.shortBioBn,
+        shortBioEn: x.shortBioEn || DEFAULT_DEVELOPER_PROFILE.shortBioEn,
+        missionBn: x.missionBn || DEFAULT_DEVELOPER_PROFILE.missionBn,
+        missionEn: x.missionEn || DEFAULT_DEVELOPER_PROFILE.missionEn,
+        visionBn: x.visionBn || DEFAULT_DEVELOPER_PROFILE.visionBn,
+        visionEn: x.visionEn || DEFAULT_DEVELOPER_PROFILE.visionEn,
+        publicContactNoteBn: x.publicContactNoteBn || DEFAULT_DEVELOPER_PROFILE.publicContactNoteBn,
+        publicContactNoteEn: x.publicContactNoteEn || DEFAULT_DEVELOPER_PROFILE.publicContactNoteEn,
+        updatedBy: x.updatedBy || '',
+        updatedAt: toIso(x.updatedAt),
+      };
+    }
+  } catch {
+    // Public read fallback to verified constants
+  }
+  return DEFAULT_DEVELOPER_PROFILE;
+}
 
+export async function saveDeveloperProfile(
+  data: Omit<DeveloperProfileConfig, 'updatedBy' | 'updatedAt'>,
+  actor: { uid: string; email: string }
+) {
+  const path = 'app_settings/developer_profile';
+  try {
+    await setDoc(doc(db, 'app_settings', 'developer_profile'), {
+      developerName: data.developerName.slice(0, 120),
+      roleTitleBn: data.roleTitleBn.slice(0, 160),
+      roleTitleEn: data.roleTitleEn.slice(0, 160),
+      platformName: data.platformName.slice(0, 80),
+      tagline: data.tagline.slice(0, 160),
+      shortBioBn: data.shortBioBn.slice(0, 1200),
+      shortBioEn: data.shortBioEn.slice(0, 1200),
+      missionBn: data.missionBn.slice(0, 1200),
+      missionEn: data.missionEn.slice(0, 1200),
+      visionBn: data.visionBn.slice(0, 1200),
+      visionEn: data.visionEn.slice(0, 1200),
+      publicContactNoteBn: data.publicContactNoteBn.slice(0, 500),
+      publicContactNoteEn: data.publicContactNoteEn.slice(0, 500),
+      updatedBy: actor.uid,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'UPDATE_DEVELOPER_PROFILE',
+      targetCollection: 'app_settings',
+      targetId: 'developer_profile',
+      summary: `Updated Developer Profile (${data.developerName})`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
 
+export async function fetchAiAssistantConfig(): Promise<AiAssistantConfig> {
+  try {
+    const snap = await getDoc(doc(db, 'app_settings', 'ai_config'));
+    if (snap.exists()) {
+      const x = snap.data();
+      return {
+        enabled: x.enabled ?? true,
+        assistantTitleBn: x.assistantTitleBn || DEFAULT_AI_ASSISTANT_CONFIG.assistantTitleBn,
+        assistantTitleEn: x.assistantTitleEn || DEFAULT_AI_ASSISTANT_CONFIG.assistantTitleEn,
+        allowDeveloperBioResponses: x.allowDeveloperBioResponses ?? true,
+        strictPrivacyMode: x.strictPrivacyMode ?? true,
+        customSystemNotes: x.customSystemNotes || '',
+        updatedBy: x.updatedBy || '',
+        updatedAt: toIso(x.updatedAt),
+      };
+    }
+  } catch {
+    // Public read fallback
+  }
+  return DEFAULT_AI_ASSISTANT_CONFIG;
+}
+
+export async function saveAiAssistantConfig(
+  data: Omit<AiAssistantConfig, 'updatedBy' | 'updatedAt'>,
+  actor: { uid: string; email: string }
+) {
+  const path = 'app_settings/ai_config';
+  try {
+    await setDoc(doc(db, 'app_settings', 'ai_config'), {
+      enabled: Boolean(data.enabled),
+      assistantTitleBn: data.assistantTitleBn.slice(0, 120),
+      assistantTitleEn: data.assistantTitleEn.slice(0, 120),
+      allowDeveloperBioResponses: Boolean(data.allowDeveloperBioResponses),
+      strictPrivacyMode: Boolean(data.strictPrivacyMode),
+      customSystemNotes: data.customSystemNotes.slice(0, 1200),
+      updatedBy: actor.uid,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'UPDATE_AI_CONFIG',
+      targetCollection: 'app_settings',
+      targetId: 'ai_config',
+      summary: 'Updated AI Assistant configuration',
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Verifiable Digital Certificates (certificates/{certificateId})
+// -----------------------------------------------------------------------------
+
+function hydrateCertificateDoc(d: QueryDocumentSnapshot<DocumentData> | { id: string; data: () => DocumentData | undefined }): CertificateRecord {
+  const x = d.data() || {};
+  return {
+    id: d.id,
+    certificateId: x.certificateId || d.id,
+    userId: x.userId || '',
+    studentName: x.studentName || '',
+    classId: (x.classId as AcademicClassId) || 'class-10',
+    className: x.className || 'Class 10',
+    courseId: x.courseId || '',
+    courseNameBn: x.courseNameBn || '',
+    courseNameEn: x.courseNameEn || '',
+    completionDate: x.completionDate || '',
+    completionPercent: typeof x.completionPercent === 'number' ? x.completionPercent : 100,
+    issuedBy: x.issuedBy || 'RH Learn',
+    founderDeveloper: x.founderDeveloper || DEFAULT_DEVELOPER_PROFILE.developerName,
+    status: x.status === 'revoked' ? 'revoked' : 'active',
+    revokedReason: x.revokedReason || undefined,
+    createdAt: toIso(x.createdAt),
+    updatedAt: toIso(x.updatedAt),
+  };
+}
+
+export function buildDeterministicCertificateId(userId: string, courseId: string): string {
+  const raw = `${userId}_${courseId}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + ((h2 << 5) - h2);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  const partA = (h1 >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
+  const partB = (h2 >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
+  return `RH-CERT-${partA}${partB}`;
+}
+
+export async function fetchMyCertificates(userId: string): Promise<CertificateRecord[]> {
+  const path = 'certificates';
+  try {
+    const q = query(
+      collection(db, path),
+      where('userId', '==', userId),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map(hydrateCertificateDoc)
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchCertificateById(certificateId: string): Promise<CertificateRecord | null> {
+  const cleanId = certificateId.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!cleanId) return null;
+  const path = `certificates/${cleanId}`;
+  try {
+    const snap = await getDoc(doc(db, 'certificates', cleanId));
+    if (!snap.exists()) return null;
+    return hydrateCertificateDoc({ id: snap.id, data: () => snap.data() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function issueCertificateRecord(
+  input: {
+    studentName: string;
+    classId: AcademicClassId;
+    className: string;
+    courseId: string;
+    courseNameBn: string;
+    courseNameEn: string;
+    completionPercent: number;
+    completionDate?: string;
+  },
+  userId: string
+): Promise<CertificateRecord> {
+  if (Math.round(input.completionPercent) < 100) {
+    throw new Error('অসম্পূর্ণ কোর্স বা লেসনের জন্য সার্টিফিকেট ইস্যু করা যাবে না। (Course must be 100% completed)');
+  }
+  const certId = buildDeterministicCertificateId(userId, input.courseId);
+  const path = `certificates/${certId}`;
+  try {
+    const existing = await getDoc(doc(db, 'certificates', certId));
+    if (existing.exists()) {
+      return hydrateCertificateDoc({ id: existing.id, data: () => existing.data() });
+    }
+    const completionDate = input.completionDate || new Date().toISOString().slice(0, 10);
+    await setDoc(doc(db, 'certificates', certId), {
+      certificateId: certId,
+      userId,
+      studentName: input.studentName.trim().slice(0, 120),
+      classId: input.classId,
+      className: input.className.slice(0, 60),
+      courseId: input.courseId.slice(0, 80),
+      courseNameBn: input.courseNameBn.slice(0, 180),
+      courseNameEn: input.courseNameEn.slice(0, 180),
+      completionDate: completionDate.slice(0, 40),
+      completionPercent: 100,
+      issuedBy: 'RH Learn',
+      founderDeveloper: DEFAULT_DEVELOPER_PROFILE.developerName,
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const created = await getDoc(doc(db, 'certificates', certId));
+    return hydrateCertificateDoc({ id: created.id, data: () => created.data() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAllCertificatesAdmin(): Promise<CertificateRecord[]> {
+  const path = 'certificates';
+  try {
+    const snap = await getDocs(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(200))
+    );
+    return snap.docs.map(hydrateCertificateDoc);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateCertificateStatusAdmin(
+  certificateId: string,
+  status: 'active' | 'revoked',
+  revokedReason: string,
+  actor: { uid: string; email: string }
+) {
+  const path = `certificates/${certificateId}`;
+  try {
+    await updateDoc(doc(db, 'certificates', certificateId), {
+      status,
+      revokedReason: status === 'revoked' ? revokedReason.trim().slice(0, 300) : '',
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: status === 'revoked' ? 'REVOKE_CERTIFICATE' : 'REINSTATE_CERTIFICATE',
+      targetCollection: 'certificates',
+      targetId: certificateId,
+      summary: `${status === 'revoked' ? 'Revoked' : 'Reinstated'} certificate ${certificateId}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminIssueCertificateRecord(
+  input: {
+    userId: string;
+    studentName: string;
+    classId: AcademicClassId;
+    className: string;
+    courseId: string;
+    courseNameBn: string;
+    courseNameEn: string;
+    completionPercent: number;
+    completionDate?: string;
+  },
+  actor: { uid: string; email: string }
+): Promise<CertificateRecord> {
+  const certId = buildDeterministicCertificateId(input.userId, input.courseId);
+  const path = `certificates/${certId}`;
+  try {
+    const completionDate = (input.completionDate || new Date().toISOString().slice(0, 10)).slice(0, 40);
+    const clampedPercent = Math.max(0, Math.min(100, Math.round(input.completionPercent)));
+    const certRef = doc(db, 'certificates', certId);
+    const existing = await getDoc(certRef);
+
+    if (existing.exists()) {
+      await updateDoc(certRef, {
+        status: 'active',
+        revokedReason: '',
+        studentName: input.studentName.trim().slice(0, 120),
+        courseNameBn: input.courseNameBn.trim().slice(0, 180),
+        courseNameEn: input.courseNameEn.trim().slice(0, 180),
+        completionDate,
+        completionPercent: clampedPercent,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(certRef, {
+        certificateId: certId,
+        userId: input.userId.trim(),
+        studentName: input.studentName.trim().slice(0, 120),
+        classId: input.classId,
+        className: input.className.slice(0, 60),
+        courseId: input.courseId.trim().slice(0, 80),
+        courseNameBn: input.courseNameBn.trim().slice(0, 180),
+        courseNameEn: input.courseNameEn.trim().slice(0, 180),
+        completionDate,
+        completionPercent: clampedPercent,
+        issuedBy: 'RH Learn',
+        founderDeveloper: DEFAULT_DEVELOPER_PROFILE.developerName,
+        status: 'active',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'ISSUE_CERTIFICATE',
+      targetCollection: 'certificates',
+      targetId: certId,
+      summary: `Issued certificate ${certId} to ${input.studentName}`,
+    });
+    const created = await getDoc(certRef);
+    return hydrateCertificateDoc({ id: created.id, data: () => created.data() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}

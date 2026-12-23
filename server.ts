@@ -20,6 +20,36 @@ const PORT = Number(process.env.PORT || 3000);
 const PRIMARY_GEMINI_MODEL = 'gemini-4-hydrogen';
 const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
+function buildDeveloperAndPrivacyContext(opts?: {
+  allowDeveloperBio?: boolean;
+  customNotes?: string;
+  developerBioOverride?: string;
+}): string {
+  const bioAllowed = opts?.allowDeveloperBio !== false;
+  const lines = [
+    'OFFICIAL PLATFORM & DEVELOPER CONTEXT (PERMANENT):',
+    '- Platform Name: RH Learn',
+    '- Tagline: Learn Today. Lead Tomorrow.',
+    '- Founder & Developer: Md. Humaun Husen Rahi (Founder & Developer of RH Learn).',
+    bioAllowed
+      ? `- Official Overview: Md. Humaun Husen Rahi designed and developed RH Learn to provide structured, accessible, and free NCTB digital education tools for Class 6–12 students in Bangladesh.`
+      : '- Official Developer Bio responses are currently minimized by Admin settings; keep answers focused on study topics.',
+    opts?.developerBioOverride && bioAllowed
+      ? `- Verified Developer Summary: ${String(opts.developerBioOverride).slice(0, 500)}`
+      : '',
+    opts?.customNotes
+      ? `- Academic Instruction Note: ${String(opts.customNotes).slice(0, 500)}`
+      : '',
+    '',
+    'NON-NEGOTIABLE TRUTH & PRIVACY RULES:',
+    '1. NEVER invent, guess, or fabricate unverified degrees, universities, institutions, awards, certificates, phone numbers, emails, or personal history about Md. Humaun Husen Rahi.',
+    '2. STRICT DEVELOPER PRIVACY: You have ZERO access to and MUST politely refuse any questions about the developer’s private life, personal relationships, romantic/private friendships, private chats, private contact details, personal feelings/emotions, or any "Niha"-related or private personal topics. Never speculate or make up personal details.',
+    '3. If asked about official developer or platform facts not explicitly listed above or verified inside RH Learn platform data, clearly state that you only have official RH Learn platform information.',
+    '4. NEVER expose another student’s account data, scores, email, phone, or private records.',
+  ];
+  return lines.filter(Boolean).join('\n');
+}
+
 function loadFirebaseProjectId(): string {
   try {
     const raw = fs.readFileSync(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8');
@@ -532,6 +562,9 @@ async function startServer() {
         language = 'bn',
         imageBase64,
         imageMimeType,
+        allowDeveloperBio = true,
+        customNotes = '',
+        developerBioOverride = '',
       } = req.body || {};
 
       if (!Array.isArray(messages) || messages.length === 0) {
@@ -577,13 +610,14 @@ async function startServer() {
       const systemInstruction = [
         'You are the RH Learn AI Study Tutor for Bangladeshi Class 6–12 (Junior 6–8, SSC 9–10, HSC 11–12) students following the NCTB curriculum.',
         'Provide completely free, patient, crystal-clear academic help across Class 6–8 General subjects as well as Science, Humanities, Business Studies, Bangla, English, Mathematics, and ICT.',
+        buildDeveloperAndPrivacyContext({ allowDeveloperBio, customNotes, developerBioOverride }),
         language === 'en'
           ? 'Prefer clear English explanations (you may include key Bengali NCTB terms in parentheses where helpful).'
           : 'প্রাথমিকভাবে সহজ ও প্রাঞ্জল বাংলায় উত্তর দাও (বৈজ্ঞানিক সূত্র, ইংরেজি টার্ম বা প্রয়োজনীয় ইংরেজি অংশ পাশে স্পষ্টভাবে রাখো)। যদি শিক্ষার্থী ইংরেজিতে প্রশ্ন করে, ইংরেজি ও বাংলা সমন্বয় করে বোঝাও।',
         classLevel ? `Student Class Level: ${String(classLevel).slice(0, 64)}` : '',
         subject ? `Active Subject Context: ${String(subject).slice(0, 120)}` : '',
         group ? `Academic Group Context: ${String(group).slice(0, 80)}` : '',
-        'Structure responses cleanly with:',
+        'For academic questions, structure responses cleanly with:',
         '1. মূল ধারণা / Core Concept',
         '2. ধাপে ধাপে সমাধান / Step-by-step Solution (with formulas)',
         '3. পরীক্ষার টিপস / Exam Shortcut or Common Mistake to Avoid (brief)',
@@ -653,8 +687,10 @@ async function startServer() {
           model,
           contents: promptParts.join('\n\n'),
           config: {
-            systemInstruction:
+            systemInstruction: [
               'You are an expert Bangladeshi Class 6–12 NCTB teacher and board examiner. Be concise, accurate, and encouraging.',
+              buildDeveloperAndPrivacyContext({ allowDeveloperBio: true }),
+            ].join('\n\n'),
             thinkingConfig: {
               thinkingLevel: useMinimal ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
             },
@@ -927,8 +963,10 @@ async function startServer() {
           model,
           contents: taskPrompt,
           config: {
-            systemInstruction:
+            systemInstruction: [
               'You are an experienced Bangladeshi Class 6–12 NCTB curriculum mentor. Format clearly with numbered headings and bullet points. Do not fabricate official board exam dates or statistics.',
+              buildDeveloperAndPrivacyContext({ allowDeveloperBio: true }),
+            ].join('\n\n'),
             thinkingConfig: {
               thinkingLevel: useMinimal ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
             },
@@ -957,6 +995,9 @@ async function startServer() {
       mode = 'tutor',
       imageBase64,
       imageMimeType,
+      allowDeveloperBio = true,
+      customNotes = '',
+      developerBioOverride = '',
     } = req.body || {};
 
     if (!Array.isArray(messages) || messages.length === 0) {
@@ -1003,11 +1044,12 @@ async function startServer() {
         ? 'Provide a structured chapter summary with key concepts, formulas, and board-exam takeaways.'
         : mode === 'study_plan'
         ? 'Generate an actionable day-by-day study schedule tailored to the student class and subject.'
-        : 'Structure responses cleanly with: 1. মূল ধারণা / Core Concept, 2. ধাপে ধাপে সমাধান / Step-by-step Solution, 3. পরীক্ষার টিপস / Exam Shortcut.';
+        : 'For study questions, structure responses cleanly with: 1. মূল ধারণা / Core Concept, 2. ধাপে ধাপে সমাধান / Step-by-step Solution, 3. পরীক্ষার টিপস / Exam Shortcut.';
 
     const systemInstruction = [
       'You are the RH Learn AI Study Tutor for Bangladeshi Class 6–12 (Junior, SSC, HSC) students following the NCTB curriculum.',
       'Support Bangla, English, and Banglish questions seamlessly across Science, Humanities, Business Studies, and Class 6–8 General subjects.',
+      buildDeveloperAndPrivacyContext({ allowDeveloperBio, customNotes, developerBioOverride }),
       language === 'en'
         ? 'Respond in clear English (include key Bengali NCTB terms in parentheses where helpful).'
         : 'প্রাথমিকভাবে সহজ ও প্রাঞ্জল বাংলায় উত্তর দাও (বৈজ্ঞানিক সূত্র, ইংরেজি টার্ম বা গণিতের প্রতীক স্পষ্টভাবে রাখো)। শিক্ষার্থী ইংরেজি বা বাংলিশে প্রশ্ন করলে সেভাবেই সহজ করে বোঝাও।',
@@ -1075,8 +1117,10 @@ async function startServer() {
         model,
         contents: promptParts.join('\n\n'),
         config: {
-          systemInstruction:
+          systemInstruction: [
             'You are an experienced Bangladeshi Class 6–12 NCTB teacher and board examiner. Be clear, concise, and encouraging.',
+            buildDeveloperAndPrivacyContext({ allowDeveloperBio: true }),
+          ].join('\n\n'),
           thinkingConfig: {
             thinkingLevel: useMinimal ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
           },

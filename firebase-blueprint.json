@@ -195,6 +195,7 @@
         "bookId": { "type": "string", "maxLength": 64 },
         "classId": { "type": "string", "maxLength": 64 },
         "source": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "sourceCategory": { "type": "string", "enum": ["board", "textbook", "practice", "college"] },
         "verificationStatus": { "type": "string", "enum": ["verified", "pending", "draft"] },
         "isPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -229,6 +230,7 @@
         "groupId": { "type": "string", "enum": ["general", "science", "humanities", "business-studies"] },
         "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "chapterId": { "type": "string", "maxLength": 64 },
+        "topicId": { "type": "string", "maxLength": 64 },
         "unitLabel": { "type": "string", "maxLength": 120 },
         "questionType": { "type": "string", "enum": ["mcq", "cq"] },
         "content": { "type": "string", "minLength": 5, "maxLength": 4000 },
@@ -889,6 +891,69 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "classId", "paper", "sectionType", "title", "prompt", "marks", "difficulty", "modelAnswer", "explanation", "source", "isPublished", "createdAt", "updatedAt"]
+    },
+    "DeveloperProfileConfig": {
+      "title": "DeveloperProfileConfig",
+      "description": "Founder & Developer identity settings stored at app_settings/developer_profile.",
+      "type": "object",
+      "properties": {
+        "developerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "roleTitleBn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "roleTitleEn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "platformName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tagline": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "shortBioBn": { "type": "string", "maxLength": 1200 },
+        "shortBioEn": { "type": "string", "maxLength": 1200 },
+        "missionBn": { "type": "string", "maxLength": 1200 },
+        "missionEn": { "type": "string", "maxLength": 1200 },
+        "visionBn": { "type": "string", "maxLength": 1200 },
+        "visionEn": { "type": "string", "maxLength": 1200 },
+        "publicContactNoteBn": { "type": "string", "maxLength": 500 },
+        "publicContactNoteEn": { "type": "string", "maxLength": 500 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["developerName", "roleTitleBn", "roleTitleEn", "platformName", "tagline", "shortBioBn", "shortBioEn", "missionBn", "missionEn", "visionBn", "visionEn", "publicContactNoteBn", "publicContactNoteEn", "updatedBy", "updatedAt"]
+    },
+    "AiAssistantConfig": {
+      "title": "AiAssistantConfig",
+      "description": "AI tutor feature toggle & privacy configuration at app_settings/ai_config.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "assistantTitleBn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "assistantTitleEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "allowDeveloperBioResponses": { "type": "boolean" },
+        "strictPrivacyMode": { "type": "boolean" },
+        "customSystemNotes": { "type": "string", "maxLength": 1200 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "assistantTitleBn", "assistantTitleEn", "allowDeveloperBioResponses", "strictPrivacyMode", "customSystemNotes", "updatedBy", "updatedAt"]
+    },
+    "CertificateRecord": {
+      "title": "CertificateRecord",
+      "description": "Verifiable non-PII digital course completion certificate.",
+      "type": "object",
+      "properties": {
+        "certificateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "classId": { "type": "string", "enum": ["class-6", "class-7", "class-8", "class-9", "class-10", "hsc-1st", "hsc-2nd"] },
+        "className": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "courseId": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "courseNameBn": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "courseNameEn": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "completionDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "completionPercent": { "type": "number" },
+        "issuedBy": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "founderDeveloper": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "revokedReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certificateId", "userId", "studentName", "classId", "className", "courseId", "courseNameBn", "courseNameEn", "completionDate", "completionPercent", "issuedBy", "founderDeveloper", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -923,7 +988,8 @@
     "/community_comments/{commentId}": { "schema": { "$ref": "#/entities/CommunityComment" }, "description": "Community comments." },
     "/reports/{reportId}": { "schema": { "$ref": "#/entities/ContentReport" }, "description": "Issue reports." },
     "/daily_tasks/{taskDocId}": { "schema": { "$ref": "#/entities/DailyTaskLog" }, "description": "Daily task logs." },
-    "/app_settings/{settingId}": { "schema": { "$ref": "#/entities/AppSettings" }, "description": "Platform settings." },
+    "/app_settings/{settingId}": { "schema": { "$ref": "#/entities/AppSettings" }, "description": "Platform settings, developer_profile, and ai_config." },
+    "/certificates/{certificateId}": { "schema": { "$ref": "#/entities/CertificateRecord" }, "description": "Verified non-PII digital course completion certificates." },
     "/assignments/{assignmentId}": { "schema": { "$ref": "#/entities/TeacherAssignment" }, "description": "Teacher assignments." },
     "/assignment_submissions/{submissionId}": { "schema": { "$ref": "#/entities/AssignmentSubmission" }, "description": "Student assignment submissions." },
     "/study_plans/{planId}": { "schema": { "$ref": "#/entities/StudyPlanItem" }, "description": "Personal study plans." },
