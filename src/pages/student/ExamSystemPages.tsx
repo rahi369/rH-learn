@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { StudentLayout } from '../../components/StudentLayout';
 import { AskAiContextPayload, AskAiModal } from '../../components/AskAiModal';
+import { FocusedSubjectHeader, SubjectPickerGrid } from '../../components/SubjectPickerGrid';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -39,6 +40,7 @@ import {
   awardStudySession,
   computeExamCohortRank,
   computeSkillMetrics,
+  isHscClass,
   isJuniorClass,
   matchesStudentClassAndGroup,
 } from '../../services/studyExtrasService';
@@ -102,7 +104,13 @@ export function ExamsPage() {
   const visibleSubjects = useMemo(() => {
     if (!profile) return subjects;
     return subjects.filter((s) =>
-      matchesStudentClassAndGroup(s, studentClassId, effectiveStudentGroup, false)
+      matchesStudentClassAndGroup(
+        s,
+        studentClassId,
+        effectiveStudentGroup,
+        false,
+        isHscClass(studentClassId)
+      )
     );
   }, [subjects, profile, studentClassId, effectiveStudentGroup]);
 
@@ -1194,43 +1202,73 @@ export function ExamsPage() {
   }
 
   // Exam List View
+  const focusedExamSubject =
+    subjectFilter !== 'all' ? visibleSubjects.find((s) => s.id === subjectFilter) || null : null;
+  const examCountBySubject = new Map<string, number>();
+  exams.forEach((e) => {
+    if (visibleSubjectIdSet.has(e.subjectId)) {
+      examCountBySubject.set(e.subjectId, (examCountBySubject.get(e.subjectId) || 0) + 1);
+    }
+  });
+
   return (
     <StudentLayout
       title={t('মডেল টেস্ট', 'Model Tests')}
-      subtitle={t('নির্ধারিত সময়ের অনলাইন পরীক্ষা, র‍্যাংক ও বিশ্লেষণ', 'Timed model tests with cohort rank & answer reviews')}
+      subtitle={t('বিষয় বেছে নিন → পরীক্ষা শুরু', 'Pick subject → start test')}
     >
-      <div className="space-y-6">
-        <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#FFFFFF] dark:bg-[#17211D] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-base font-semibold">
-              {t('নিজেই অধ্যায়ভিত্তিক বা AI মডেল টেস্ট তৈরি করুন', 'Build Your Own Custom or AI Mock Exam')}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
-              {t(
-                'প্রশ্ন সংখ্যা, সময় ও নেগেটিভ মার্কিং ঠিক করে সীমাহীন পরীক্ষা দিন এবং তাৎক্ষণিক র‍্যাংক পান।',
-                'Choose subject, chapter, question count, timer, and negative marking — 100% free with instant rank.'
-              )}
-            </p>
-          </div>
-          <Link
-            to="/custom-exam"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold whitespace-nowrap shrink-0 min-h-[40px]"
-          >
-            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-            <span>{t('কাস্টম পরীক্ষা তৈরি করুন', 'Create Custom Exam')}</span>
-          </Link>
-        </div>
+      <div className="space-y-5">
+        {!focusedExamSubject ? (
+          <>
+            <SubjectPickerGrid
+              subjects={visibleSubjects}
+              countMap={examCountBySubject}
+              countUnitBn="টি টেস্ট"
+              countUnitEn="tests"
+              onSelect={(subId) => {
+                setSubjectFilter(subId);
+                setCategoryFilter('all');
+              }}
+              title={t('কোন বিষয়ের পরীক্ষা দেবে?', 'Choose a Subject')}
+            />
+            <div className="rounded-xl border border-[#203A32]/15 dark:border-[#D8B878]/25 bg-[#FFFFFF] dark:bg-[#17211D] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs sm:text-sm font-semibold">
+                {t('নিজের মতো পরীক্ষা বানাতে চাও?', 'Build a custom mock test')}
+              </span>
+              <Link
+                to="/custom-exam"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold shrink-0"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t('কাস্টম পরীক্ষা', 'Custom Exam')}</span>
+              </Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <FocusedSubjectHeader
+              subject={focusedExamSubject}
+              onBack={() => {
+                setSubjectFilter('all');
+                setCategoryFilter('all');
+              }}
+              rightSlot={
+                <Link
+                  to="/custom-exam"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('কাস্টম', 'Custom')}</span>
+                </Link>
+              }
+            />
 
-        {/* Category Filter Tabs & Locked Class Indicator */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {EXAM_CATEGORY_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setCategoryFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
                     categoryFilter === tab.id
                       ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
                       : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10 text-[#202824]/75 dark:text-[#F2EFE9]/75'
@@ -1241,57 +1279,13 @@ export function ExamsPage() {
               ))}
             </div>
 
-            {profile && (
-              <span className="px-3 py-1.5 rounded-lg border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#FFFFFF] dark:bg-[#17211D] text-xs font-semibold text-[#203A32] dark:text-[#D8B878] whitespace-nowrap">
-                {profile.academicYear}
-              </span>
-            )}
-          </div>
-
-          {visibleSubjects.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSubjectFilter('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                  subjectFilter === 'all'
-                    ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
-                    : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10'
-                }`}
-              >
-                {t('সব বিষয়', 'All Subjects')}
-              </button>
-              {visibleSubjects.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setSubjectFilter(s.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                    subjectFilter === s.id
-                      ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
-                      : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10'
-                  }`}
-                >
-                  {lang === 'bn' ? s.nameBn : s.nameEn}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
       {loading ? (
         <div className="h-36 rounded-xl bg-[#FFFFFF] dark:bg-[#17211D] animate-pulse" />
       ) : filteredExams.length === 0 ? (
-        <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-3">
-          <Clock className="w-8 h-8 mx-auto text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
-          <h2 className="font-display text-base font-semibold">
-            {t('এই বিভাগে কোনো মডেল টেস্ট পাওয়া যায়নি', 'No Model Tests in This Category')}
-          </h2>
-          <p className="text-sm text-[#202824]/70 dark:text-[#F2EFE9]/70">
-            {t(
-              'অন্য ক্যাটাগরি বেছে নিন বা কাস্টম পরীক্ষা তৈরি করে অনুশীলন করুন।',
-              'Try another category or create a custom timed mock test.'
-            )}
+        <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-2">
+          <Clock className="w-7 h-7 mx-auto text-[#203A32] dark:text-[#D8B878]" aria-hidden="true" />
+          <p className="text-sm font-semibold">
+            {t('কোনো মডেল টেস্ট নেই', 'No Tests Found')}
           </p>
         </div>
       ) : (
@@ -1344,6 +1338,8 @@ export function ExamsPage() {
           })}
         </div>
       )}
+          </>
+        )}
       </div>
     </StudentLayout>
   );

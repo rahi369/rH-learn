@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
-import { Database, Download, Eye, Mail, ShieldAlert, Trash2, X } from 'lucide-react';
+import { Check, Database, Download, Eye, Mail, ShieldAlert, Trash2, X } from 'lucide-react';
 import { AdminLayout, canAccessAdminSection } from '../../components/AdminLayout';
 import { useLanguage } from '../../context/LanguageContext';
 import { isBootstrappedAdminEmail, useAuth } from '../../context/AuthContext';
@@ -15,6 +15,7 @@ import {
   exportFullCurriculumBackup,
   fetchAdminDashboardMetrics,
   fetchAdminRoles,
+  fetchAllClassChangeRequests,
   fetchAllExamAttemptsAdmin,
   fetchAllStudents,
   fetchAuditLogs,
@@ -27,6 +28,7 @@ import {
   fetchSubjectProgress,
   fetchSubjects,
   fetchUserExamAttempts,
+  reviewClassChangeRequest,
   revokeAdminRole,
   seedStarterHscCurriculum,
   SubjectProgressRecord,
@@ -40,6 +42,7 @@ import {
   AdminRoleRecord,
   AdminRoleType,
   AuditLog,
+  ClassChangeRequest,
   CustomExamRecord,
   Exam,
   ExamAttempt,
@@ -465,12 +468,44 @@ function AdminStudentsSection({ actor }: { actor: { uid: string; email: string; 
   } | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
+  const [classRequests, setClassRequests] = useState<ClassChangeRequest[]>([]);
+  const [reviewingReqId, setReviewingReqId] = useState<string | null>(null);
+  const [reqNotice, setReqNotice] = useState<string | null>(null);
+
   useModalOverlayLock(Boolean(inspectedStudent), () => setInspectedStudent(null), {
     lockRoot: true,
   });
 
-  const load = () => void fetchAllStudents().then(setStudents).catch(console.error);
+  const load = () => {
+    void fetchAllStudents().then(setStudents).catch(console.error);
+    if (actor.isSuperAdmin) {
+      void fetchAllClassChangeRequests().then(setClassRequests).catch(console.error);
+    }
+  };
   useEffect(load, []);
+
+  const handleReviewRequest = async (req: ClassChangeRequest, decision: 'approved' | 'rejected') => {
+    setReviewingReqId(req.id);
+    setReqNotice(null);
+    try {
+      await reviewClassChangeRequest({
+        request: req,
+        decision,
+        actor: { uid: actor.uid, email: actor.email },
+      });
+      setReqNotice(
+        decision === 'approved'
+          ? t('অনুমোদিত হয়েছে ও শিক্ষার্থীর শ্রেণি আপডেট হয়েছে।', 'Approved & student class updated.')
+          : t('আবেদন বাতিল করা হয়েছে।', 'Request rejected.')
+      );
+      load();
+    } catch (err) {
+      console.error(err);
+      setReqNotice(t('আপডেট করা যায়নি।', 'Action failed.'));
+    } finally {
+      setReviewingReqId(null);
+    }
+  };
 
   const handleInspectStudent = async (s: UserProfile) => {
     setInspectedStudent(s);
@@ -514,8 +549,76 @@ function AdminStudentsSection({ actor }: { actor: { uid: string; email: string; 
     return !Number.isNaN(ms) && Date.now() - ms <= 7 * 86_400_000;
   }).length;
 
+  const pendingRequests = classRequests.filter((r) => r.status === 'pending');
+
   return (
     <div className="space-y-4">
+      {actor.isSuperAdmin && classRequests.length > 0 && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-bold">
+              {t('শ্রেণি পরিবর্তনের আবেদন', 'Class Change Requests')} ({pendingRequests.length})
+            </h2>
+            {reqNotice && (
+              <span className="text-xs font-medium text-[#203A32] dark:text-[#D8B878]">{reqNotice}</span>
+            )}
+          </div>
+          <div className="space-y-2">
+            {classRequests.slice(0, 12).map((req) => (
+              <div
+                key={req.id}
+                className="p-3 rounded-lg bg-white/90 dark:bg-[#17211D]/90 border border-[#202824]/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-semibold">
+                    {req.studentName}{' '}
+                    <span className="font-normal opacity-70">({req.studentEmail || req.userId.slice(0, 6)})</span>
+                  </p>
+                  <p>
+                    <span className="opacity-70">{req.currentClassId} ({req.currentGroupId})</span>
+                    {' → '}
+                    <strong>{req.requestedClassId} ({req.requestedGroupId})</strong>
+                  </p>
+                  <p className="opacity-75 truncate max-w-md">{req.reason}</p>
+                </div>
+                {req.status === 'pending' ? (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={reviewingReqId === req.id}
+                      onClick={() => void handleReviewRequest(req, 'approved')}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('অনুমোদন', 'Approve')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewingReqId === req.id}
+                      onClick={() => void handleReviewRequest(req, 'rejected')}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-600/30 text-red-700 dark:text-red-300 font-semibold disabled:opacity-50"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('বাতিল', 'Reject')}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <span
+                    className={`font-semibold shrink-0 ${
+                      req.status === 'approved'
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-red-700 dark:text-red-300'
+                    }`}
+                  >
+                    {req.status === 'approved' ? t('অনুমোদিত', 'Approved') : t('বাতিল', 'Rejected')}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-4">
           <p className="text-xs text-[#202824]/65 dark:text-[#F2EFE9]/65">{t('মোট শিক্ষার্থী', 'Total Students')}</p>

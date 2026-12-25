@@ -10,7 +10,8 @@ import { OfflineIndicator } from './components/PwaControls';
 import { ThemeWallpaper } from './components/ThemeWallpaper';
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider, isBootstrappedAdminEmail, useAuth } from './context/AuthContext';
+import { MandatoryClassGate } from './components/MandatoryClassGate';
 import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
 import { AboutDeveloperPage } from './pages/AboutDeveloperPage';
@@ -55,7 +56,7 @@ import { CertificatesPage } from './pages/student/CertificatesPage';
 import { AdminPanel } from './pages/admin/AdminPanel';
 
 function RequireStudentAuth({ children }: { children: React.ReactElement }) {
-  const { firebaseUser, profile, authReady } = useAuth();
+  const { firebaseUser, profile, adminRole, authReady } = useAuth();
   const location = useLocation();
 
   if (!authReady) {
@@ -82,6 +83,15 @@ function RequireStudentAuth({ children }: { children: React.ReactElement }) {
         </div>
       </div>
     );
+  }
+
+  if (
+    profile &&
+    profile.classLocked === false &&
+    !isBootstrappedAdminEmail(firebaseUser.email) &&
+    !adminRole
+  ) {
+    return <MandatoryClassGate />;
   }
 
   return children;

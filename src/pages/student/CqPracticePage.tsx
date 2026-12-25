@@ -20,6 +20,7 @@ import { StudentLayout } from '../../components/StudentLayout';
 import { AskAiContextPayload, AskAiModal } from '../../components/AskAiModal';
 import { FormattedMathText } from '../../components/FormattedMathText';
 import { ReportIssueModal } from '../../components/ReportIssueModal';
+import { FocusedSubjectHeader, SubjectPickerGrid } from '../../components/SubjectPickerGrid';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { ALL_CLASS_OPTIONS } from '../../data/schoolCurriculumPack';
@@ -476,163 +477,76 @@ export function CqPracticePage() {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const focusedSubjectObj =
+    selectedSubject !== 'all' ? visibleSubjects.find((s) => s.id === selectedSubject) || null : null;
+
   return (
     <StudentLayout
-      title={t('সৃজনশীল (CQ) অনুশীলন', 'Creative Question (CQ) Practice')}
-      subtitle={t(
-        'পাঠ্যবই অনুশীলনী, বোর্ড ও শীর্ষ কলেজ টেস্ট CQ — ক, খ, গ, ঘ লেখার চর্চা, ২৫ মিনিট টাইমার ও AI রুব্রিক ফিডব্যাক',
-        'Textbook, Board & College CQ practice with 25-min timer, autosave, rubric check & AI practice feedback'
-      )}
+      title={t('সৃজনশীল (CQ)', 'CQ Practice')}
+      subtitle={t('বিষয় বেছে নিন → বোর্ড ও অধ্যায়', 'Pick subject → board & chapter')}
     >
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
-            {(
-              [
-                { id: 'all', label: t('সব উৎস', 'All Sources') },
-                { id: 'practice', label: t('প্র্যাকটিস ব্যাংক', 'Practice Bank') },
-                { id: 'textbook', label: t('পাঠ্যবই অনুশীলনী', 'Textbook') },
-                { id: 'board', label: t('বোর্ড প্রশ্ন', 'Board Archive') },
-                { id: 'college', label: t('কলেজ টেস্ট', 'College Test') },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSourceFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                  sourceFilter === tab.id
-                    ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
-                    : 'text-[#202824]/75 dark:text-[#F2EFE9]/75'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {profile ? (
-              <span className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-xs font-semibold text-[#203A32] dark:text-[#D8B878]">
-                {profile.academicYear}
-                {!isJuniorClass(lockedClassId) ? ` · ${lockedGroupId}` : ''}
-              </span>
-            ) : (
-              <>
-                <select
-                  aria-label={t('শ্রেণি নির্বাচন', 'Class Level')}
-                  value={showAllYears ? 'all' : classFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setShowAllYears(val === 'all');
-                    setClassFilter(val);
-                    if (isJuniorClass(val)) {
-                      setGroupFilter('general');
-                    } else if (groupFilter === 'general') {
-                      setGroupFilter('all');
-                    }
-                    setSelectedSubject('all');
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-xs font-medium"
-                >
-                  <option value="all">{t('সকল শ্রেণি (৬ষ্ঠ–১২শ)', 'All Classes (6–12)')}</option>
-                  {ALL_CLASS_OPTIONS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {lang === 'bn' ? c.nameBn : c.nameEn}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label={t('বিভাগ', 'Group')}
-                  value={groupFilter}
-                  onChange={(e) => {
-                    setGroupFilter(e.target.value as HscGroupId | 'all');
-                    setSelectedSubject('all');
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-xs font-medium"
-                >
-                  <option value="all">{t('সব বিভাগ', 'All Groups')}</option>
-                  <option value="general">{t('সাধারণ (৬–৮)', 'General (6–8)')}</option>
-                  <option value="science">{t('বিজ্ঞান', 'Science')}</option>
-                  <option value="humanities">{t('মানবিক', 'Humanities')}</option>
-                  <option value="business-studies">{t('ব্যবসায়', 'Business')}</option>
-                </select>
-              </>
-            )}
-          </div>
-        </div>
-
-        {visibleSubjects.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedSubject('all');
-                setSelectedChapter('all');
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                selectedSubject === 'all'
-                  ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
-                  : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10'
-              }`}
-            >
-              {t('সব বিষয়', 'All My Subjects')}
-            </button>
-            {visibleSubjects.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => {
-                  setSelectedSubject(s.id);
-                  setSelectedChapter('all');
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                  selectedSubject === s.id
-                    ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
-                    : 'bg-[#FFFFFF] dark:bg-[#17211D] border-[#202824]/10 dark:border-white/10'
-                }`}
-              >
-                {lang === 'bn' ? s.nameBn : s.nameEn}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          {(isHscClass(activeClassFilter) || activeClassFilter === 'all') && (
-            <select
-              value={paperFilter}
-              onChange={(e) => {
-                setPaperFilter(e.target.value as 'all' | '1st Paper' | '2nd Paper');
-                setSelectedSubject('all');
-                setSelectedChapter('all');
-              }}
-              aria-label={t('পত্র (১ম/২য় পত্র)', 'Paper (1st / 2nd Paper)')}
-              className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm font-medium"
-            >
-              <option value="all">{t('উভয় পত্র (১ম ও ২য়)', 'Both Papers (1st & 2nd)')}</option>
-              <option value="1st Paper">{t('১ম পত্র (1st Paper)', '1st Paper')}</option>
-              <option value="2nd Paper">{t('২য় পত্র (2nd Paper)', '2nd Paper')}</option>
-            </select>
-          )}
-
-          <select
-            value={selectedSubject}
-            onChange={(e) => {
-              setSelectedSubject(e.target.value);
+        {!focusedSubjectObj ? (
+          <SubjectPickerGrid
+            subjects={visibleSubjects}
+            showPaperToggle={isHscClass(activeClassFilter) || activeClassFilter === 'all'}
+            paperFilter={paperFilter}
+            onPaperFilterChange={(next) => {
+              setPaperFilter(next);
+              setSelectedSubject('all');
               setSelectedChapter('all');
             }}
-            aria-label={t('বিষয়', 'Subject')}
-            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
-          >
-            <option value="all">{t('আমার সব বিষয়', 'All My Subjects')}</option>
-            {visibleSubjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {lang === 'bn' ? s.nameBn : s.nameEn}
-              </option>
-            ))}
-          </select>
+            onSelect={(subId) => {
+              setSelectedSubject(subId);
+              setSelectedChapter('all');
+            }}
+            title={t('কোন বিষয়ের CQ প্র্যাকটিস করবে?', 'Choose a Subject')}
+          />
+        ) : (
+          <>
+            <FocusedSubjectHeader
+              subject={focusedSubjectObj}
+              onBack={() => {
+                setSelectedSubject('all');
+                setSelectedChapter('all');
+              }}
+              rightSlot={
+                profile ? (
+                  <span className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878]">
+                    {profile.academicYear}
+                  </span>
+                ) : undefined
+              }
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
+                {(
+                  [
+                    { id: 'all', label: t('সব', 'All') },
+                    { id: 'board', label: t('বোর্ড', 'Board') },
+                    { id: 'practice', label: t('ব্যাংক', 'Bank') },
+                    { id: 'textbook', label: t('বই', 'Book') },
+                    { id: 'college', label: t('কলেজ', 'College') },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSourceFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                      sourceFilter === tab.id
+                        ? 'bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714]'
+                        : 'text-[#202824]/75 dark:text-[#F2EFE9]/75'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
 
           <select
             value={selectedChapter}
@@ -747,8 +661,10 @@ export function CqPracticePage() {
             </button>
           ))}
         </div>
+          </>
+        )}
 
-        {loading ? (
+        {focusedSubjectObj && (loading ? (
           <div className="h-40 rounded-xl bg-[#FFFFFF] dark:bg-[#17211D] animate-pulse" />
         ) : !activeCq ? (
           <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-8 text-center space-y-3">
@@ -1092,7 +1008,7 @@ export function CqPracticePage() {
               </div>
             </article>
           </div>
-        )}
+        ))}
       </div>
       <AskAiModal payload={askAiPayload} onClose={() => setAskAiPayload(null)} />
       <ReportIssueModal

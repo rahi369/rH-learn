@@ -19,6 +19,7 @@
         "academicYear": { "type": "string", "enum": ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "HSC 1st Year", "HSC 2nd Year"] },
         "sessionYear": { "type": "string", "maxLength": 24 },
         "groupId": { "type": "string", "enum": ["general", "science", "humanities", "business-studies"] },
+        "classLocked": { "type": "boolean" },
         "selectedSubjectIds": { "type": "array", "description": "Selected subject IDs (max 15)" },
         "dailyTargetMinutes": { "type": "number" },
         "lowDataMode": { "type": "boolean" },
@@ -32,6 +33,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "fullName", "email", "selectedSubjectIds", "status", "createdAt", "updatedAt"]
+    },
+    "ClassChangeRequest": {
+      "title": "ClassChangeRequest",
+      "description": "Student request to change their locked academic class or group, pending admin approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "studentEmail": { "type": "string", "maxLength": 180 },
+        "currentClassId": { "type": "string", "enum": ["class-6", "class-7", "class-8", "class-9", "class-10", "hsc-1st", "hsc-2nd"] },
+        "currentGroupId": { "type": "string", "enum": ["general", "science", "humanities", "business-studies"] },
+        "requestedClassId": { "type": "string", "enum": ["class-6", "class-7", "class-8", "class-9", "class-10", "hsc-1st", "hsc-2nd"] },
+        "requestedGroupId": { "type": "string", "enum": ["general", "science", "humanities", "business-studies"] },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentName", "currentClassId", "currentGroupId", "requestedClassId", "requestedGroupId", "reason", "status", "createdAt", "updatedAt"]
     },
     "AcademicClass": {
       "title": "AcademicClass",
@@ -1003,6 +1025,7 @@
     "/user_class_progress/{docId}": { "schema": { "$ref": "#/entities/UserClassProgress" }, "description": "Per-class preserved progress." },
     "/security_logs/{logId}": { "schema": { "$ref": "#/entities/SecurityLog" }, "description": "Anti-cheat and security logs." },
     "/english_blueprints/{blueprintId}": { "schema": { "$ref": "#/entities/EnglishExamBlueprint" }, "description": "SSC English marks and question blueprint." },
-    "/english_tasks/{taskId}": { "schema": { "$ref": "#/entities/EnglishTaskItem" }, "description": "SSC English practice & exam items." }
+    "/english_tasks/{taskId}": { "schema": { "$ref": "#/entities/EnglishTaskItem" }, "description": "SSC English practice & exam items." },
+    "/class_change_requests/{requestId}": { "schema": { "$ref": "#/entities/ClassChangeRequest" }, "description": "Student requests to change locked class or group." }
   }
 }

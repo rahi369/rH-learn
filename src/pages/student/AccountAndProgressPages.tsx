@@ -14,9 +14,11 @@ import {
   Gift,
   Globe,
   KeyRound,
+  Lock,
   MailCheck,
   Moon,
   RefreshCw,
+  Send,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -42,6 +44,7 @@ import {
   fetchMcqQuestions,
   fetchMyLeaderboardProfile,
   fetchMyReferrals,
+  fetchMyClassChangeRequests,
   fetchOrInitDailyTask,
   fetchPracticeSessions,
   fetchSubjectProgress,
@@ -53,6 +56,7 @@ import {
   logSecurityEvent,
   markAllNotificationsRead,
   markNotificationRead,
+  submitClassChangeRequest,
   SubjectProgressRecord,
   toggleBookmark,
 } from '../../services/firestoreService';
@@ -73,6 +77,7 @@ import {
   AcademicYear,
   Bookmark,
   Chapter,
+  ClassChangeRequest,
   CustomExamRecord,
   DailyTaskLog,
   EducationBoard,
@@ -960,6 +965,16 @@ export function ProfilePage() {
   const [referralMsg, setReferralMsg] = useState<string | null>(null);
   const [claimingReferral, setClaimingReferral] = useState(false);
 
+  const [classChangeRequests, setClassChangeRequests] = useState<ClassChangeRequest[]>([]);
+  const [showChangeForm, setShowChangeForm] = useState(false);
+  const [reqClassId, setReqClassId] = useState<AcademicClassId>('hsc-1st');
+  const [reqGroupId, setReqGroupId] = useState<HscGroupId>('science');
+  const [reqReason, setReqReason] = useState('');
+  const [reqSubmitting, setReqSubmitting] = useState(false);
+  const [reqFeedback, setReqFeedback] = useState<string | null>(null);
+
+  const isClassLocked = profile ? profile.classLocked !== false : true;
+
   const boards: EducationBoard[] = [
     'Dhaka', 'Rajshahi', 'Cumilla', 'Jashore', 'Chattogram',
     'Barishal', 'Sylhet', 'Dinajpur', 'Mymensingh', 'Madrasah', 'Technical',
@@ -999,6 +1014,9 @@ export function ProfilePage() {
     if (!firebaseUser) return;
     void fetchMyReferrals(firebaseUser.uid)
       .then((list) => setReferralCount(list.length))
+      .catch(() => {});
+    void fetchMyClassChangeRequests(firebaseUser.uid)
+      .then(setClassChangeRequests)
       .catch(() => {});
   }, [firebaseUser]);
 
@@ -1336,11 +1354,20 @@ export function ProfilePage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1.5">{t('শ্রেণি নির্বাচন (Class 6–12)', 'Class (Class 6–12)')}</label>
+                <label className="flex items-center justify-between text-xs font-medium mb-1.5">
+                  <span>{t('শ্রেণি', 'Class')}</span>
+                  {isClassLocked && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                      <Lock className="w-3 h-3" aria-hidden="true" />
+                      {t('লকড', 'Locked')}
+                    </span>
+                  )}
+                </label>
                 <select
                   value={classId}
+                  disabled={isClassLocked}
                   onChange={(e) => handleClassChange(e.target.value as AcademicClassId)}
-                  className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm"
+                  className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm disabled:opacity-65"
                 >
                   {ALL_CLASS_OPTIONS.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -1350,15 +1377,15 @@ export function ProfilePage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1.5">{t('বিভাগ / গ্রুপ', 'Academic Group')}</label>
+                <label className="block text-xs font-medium mb-1.5">{t('বিভাগ', 'Group')}</label>
                 <select
                   value={isJuniorClass(classId) ? 'general' : groupId}
-                  disabled={isJuniorClass(classId)}
+                  disabled={isClassLocked || isJuniorClass(classId)}
                   onChange={(e) => setGroupId(e.target.value as HscGroupId)}
-                  className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm disabled:opacity-70"
+                  className="w-full px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#F7F5F0] dark:bg-[#101714] text-sm disabled:opacity-65"
                 >
                   {isJuniorClass(classId) ? (
-                    <option value="general">{t('সাধারণ (৬ষ্ঠ–৮ম শ্রেণির জন্য স্বয়ংক্রিয়)', 'General (Auto-locked for Class 6–8)')}</option>
+                    <option value="general">{t('সাধারণ', 'General')}</option>
                   ) : (
                     <>
                       <option value="science">{t('বিজ্ঞান', 'Science')}</option>
@@ -1368,6 +1395,149 @@ export function ProfilePage() {
                   )}
                 </select>
               </div>
+              {isClassLocked && (
+                <div className="sm:col-span-2 rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[#202824]/85 dark:text-[#F2EFE9]/85">
+                      <Lock className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" aria-hidden="true" />
+                      {t('শ্রেণি বদলাতে অ্যাডমিনের অনুমোদন লাগবে।', 'Class change requires admin approval.')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReqClassId(classId);
+                        setReqGroupId(isJuniorClass(classId) ? 'general' : groupId);
+                        setReqFeedback(null);
+                        setShowChangeForm((prev) => !prev);
+                      }}
+                      className="font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
+                    >
+                      {showChangeForm ? t('বন্ধ করুন', 'Close') : t('পরিবর্তনের আবেদন', 'Request Change')}
+                    </button>
+                  </div>
+
+                  {showChangeForm && (
+                    <div className="pt-2 border-t border-amber-500/20 space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          value={reqClassId}
+                          onChange={(e) => {
+                            const next = e.target.value as AcademicClassId;
+                            setReqClassId(next);
+                            setReqGroupId(isJuniorClass(next) ? 'general' : reqGroupId === 'general' ? 'science' : reqGroupId);
+                          }}
+                          className="px-2.5 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-white dark:bg-[#17211D] text-xs"
+                        >
+                          {ALL_CLASS_OPTIONS.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {lang === 'bn' ? c.nameBn : c.nameEn}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={isJuniorClass(reqClassId) ? 'general' : reqGroupId}
+                          disabled={isJuniorClass(reqClassId)}
+                          onChange={(e) => setReqGroupId(e.target.value as HscGroupId)}
+                          className="px-2.5 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-white dark:bg-[#17211D] text-xs disabled:opacity-65"
+                        >
+                          {isJuniorClass(reqClassId) ? (
+                            <option value="general">{t('সাধারণ', 'General')}</option>
+                          ) : (
+                            <>
+                              <option value="science">{t('বিজ্ঞান', 'Science')}</option>
+                              <option value="humanities">{t('মানবিক', 'Humanities')}</option>
+                              <option value="business-studies">{t('ব্যবসায় শিক্ষা', 'Business Studies')}</option>
+                            </>
+                          )}
+                        </select>
+                      </div>
+                      <input
+                        type="text"
+                        value={reqReason}
+                        onChange={(e) => setReqReason(e.target.value)}
+                        placeholder={t('কারণ (সংক্ষেপে)', 'Short reason')}
+                        className="w-full px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-white dark:bg-[#17211D] text-xs"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={reqSubmitting || reqReason.trim().length < 3}
+                          onClick={async () => {
+                            if (!firebaseUser) return;
+                            const nextGroup: HscGroupId = isJuniorClass(reqClassId)
+                              ? 'general'
+                              : reqGroupId === 'general'
+                              ? 'science'
+                              : reqGroupId;
+                            if (reqClassId === classId && nextGroup === (isJuniorClass(classId) ? 'general' : groupId)) {
+                              setReqFeedback(t('ভিন্ন শ্রেণি বা বিভাগ নির্বাচন করুন।', 'Pick a different class or group.'));
+                              return;
+                            }
+                            setReqSubmitting(true);
+                            setReqFeedback(null);
+                            try {
+                              const created = await submitClassChangeRequest({
+                                userId: firebaseUser.uid,
+                                studentName: fullName || profile?.fullName || 'Student',
+                                studentEmail: firebaseUser.email || '',
+                                currentClassId: classId,
+                                currentGroupId: isJuniorClass(classId) ? 'general' : groupId,
+                                requestedClassId: reqClassId,
+                                requestedGroupId: nextGroup,
+                                reason: reqReason.trim(),
+                              });
+                              setClassChangeRequests((prev) => [created, ...prev]);
+                              setReqReason('');
+                              setShowChangeForm(false);
+                              setReqFeedback(t('আবেদন পাঠানো হয়েছে।', 'Request sent to admin.'));
+                            } catch (err) {
+                              console.error(err);
+                              setReqFeedback(t('আবেদন পাঠানো যায়নি।', 'Failed to send request.'));
+                            } finally {
+                              setReqSubmitting(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] font-semibold text-xs disabled:opacity-50"
+                        >
+                          <Send className="w-3 h-3" aria-hidden="true" />
+                          <span>{reqSubmitting ? t('পাঠানো হচ্ছে...', 'Sending...') : t('আবেদন পাঠান', 'Submit Request')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {reqFeedback && (
+                    <p className="font-medium text-[#203A32] dark:text-[#D8B878]">{reqFeedback}</p>
+                  )}
+
+                  {classChangeRequests.length > 0 && (
+                    <div className="pt-2 border-t border-amber-500/20 space-y-1.5">
+                      {classChangeRequests.slice(0, 3).map((req) => (
+                        <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span>
+                            {req.currentClassId} → <strong>{req.requestedClassId}</strong> ({req.requestedGroupId})
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              req.status === 'approved'
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : req.status === 'rejected'
+                                ? 'text-red-700 dark:text-red-300'
+                                : 'text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {req.status === 'approved'
+                              ? t('অনুমোদিত', 'Approved')
+                              : req.status === 'rejected'
+                              ? t('প্রত্যাখ্যাত', 'Rejected')
+                              : t('অপেক্ষমাণ', 'Pending')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium mb-1.5">{t('সেশন / শিক্ষাবর্ষ', 'Academic Session')}</label>
                 <input

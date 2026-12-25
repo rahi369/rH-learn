@@ -204,6 +204,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           academicYear: data.academicYear || classIdToAcademicYear(resolvedClassId),
           sessionYear: data.sessionYear || '',
           groupId: data.groupId || (isJuniorClass(resolvedClassId) ? 'general' : 'science'),
+          classLocked: data.classLocked === false ? false : Boolean(data.classLocked ?? true),
           selectedSubjectIds: Array.isArray(data.selectedSubjectIds)
             ? data.selectedSubjectIds
             : [],
@@ -237,6 +238,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             academicYear: 'Class 10',
             sessionYear: String(new Date().getFullYear()),
             groupId: 'science',
+            classLocked: false,
             selectedSubjectIds: [],
             dailyTargetMinutes: 30,
             lowDataMode: false,
@@ -271,6 +273,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             academicYear: d.academicYear || 'Class 10',
             sessionYear: d.sessionYear || '',
             groupId: d.groupId || 'science',
+            classLocked: d.classLocked === false ? false : Boolean(d.classLocked ?? true),
             selectedSubjectIds: Array.isArray(d.selectedSubjectIds) ? d.selectedSubjectIds : [],
             dailyTargetMinutes: d.dailyTargetMinutes ?? 30,
             lowDataMode: Boolean(d.lowDataMode),
@@ -423,6 +426,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         academicYear: sanitized.academicYear,
         sessionYear: sanitized.sessionYear,
         groupId: sanitized.groupId,
+        classLocked: true,
         selectedSubjectIds: [],
         dailyTargetMinutes: 30,
         lowDataMode: false,
@@ -507,6 +511,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             academicYear: sanitized.academicYear,
             sessionYear: sanitized.sessionYear,
             groupId: sanitized.groupId,
+            classLocked: true,
             selectedSubjectIds: [],
             dailyTargetMinutes: 30,
             lowDataMode: false,
@@ -543,17 +548,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile?.classId ||
       (academicYearToClassId(profile?.academicYear || 'HSC 1st Year') as AcademicClassId);
 
+    const isCurrentlyLocked = profile ? profile.classLocked !== false : false;
+    const effectiveUpdates: Partial<UserProfile> = isCurrentlyLocked
+      ? {
+          ...updates,
+          classId: profile?.classId,
+          academicYear: profile?.academicYear,
+          groupId: profile?.groupId,
+          classLocked: true,
+        }
+      : {
+          ...updates,
+          classLocked: updates.classLocked ?? false,
+        };
+
     const nextSanitized = sanitizeProfileInput(
       {
         ...profile,
-        ...updates,
+        ...effectiveUpdates,
       },
       uid
     );
+    const nextClassLocked = isCurrentlyLocked ? true : Boolean(effectiveUpdates.classLocked);
 
     let restoredSubjectIds = nextSanitized.selectedSubjectIds;
 
-    // Preserve per-class progress & selected subjects when switching Class 6-12
+    // Preserve per-class progress & selected subjects when switching Class 6-12 (first-time unlock only)
     if (profile && nextSanitized.classId !== prevClassId && (prevClassId as string) !== 'all') {
       await saveUserClassProgress({
         userId: uid,
@@ -588,6 +608,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         academicYear: nextSanitized.academicYear,
         sessionYear: nextSanitized.sessionYear,
         groupId: nextSanitized.groupId,
+        classLocked: nextClassLocked,
         selectedSubjectIds: restoredSubjectIds,
         dailyTargetMinutes: nextSanitized.dailyTargetMinutes,
         lowDataMode: nextSanitized.lowDataMode,

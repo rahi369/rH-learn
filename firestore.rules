@@ -117,7 +117,7 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'fullName', 'email', 'selectedSubjectIds', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'uid', 'fullName', 'email', 'phoneNumber', 'photoURL', 'collegeName', 'educationBoard',
-          'classId', 'academicYear', 'sessionYear', 'groupId', 'selectedSubjectIds',
+          'classId', 'academicYear', 'sessionYear', 'groupId', 'classLocked', 'selectedSubjectIds',
           'dailyTargetMinutes', 'lowDataMode', 'accountRole', 'referralCode', 'referredBy',
           'parentLinkCode', 'linkedStudentUid', 'status', 'createdAt', 'updatedAt'
         ])
@@ -132,6 +132,7 @@ service cloud.firestore {
         && (!('academicYear' in data) || isValidAcademicYear(data.academicYear))
         && (!('sessionYear' in data) || isValidString(data.sessionYear, 0, 24))
         && (!('groupId' in data) || isValidGroupId(data.groupId))
+        && (!('classLocked' in data) || data.classLocked is bool)
         && isBoundedStringList(data.selectedSubjectIds, 15)
         && (!('dailyTargetMinutes' in data) || (data.dailyTargetMinutes is number && data.dailyTargetMinutes >= 5 && data.dailyTargetMinutes <= 600))
         && (!('lowDataMode' in data) || data.lowDataMode is bool)
@@ -141,6 +142,31 @@ service cloud.firestore {
         && (!('parentLinkCode' in data) || isValidString(data.parentLinkCode, 0, 24))
         && (!('linkedStudentUid' in data) || isValidString(data.linkedStudentUid, 0, 128))
         && data.status in ['active', 'disabled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassChangeRequest(data) {
+      return data.keys().hasAll([
+          'userId', 'studentName', 'currentClassId', 'currentGroupId',
+          'requestedClassId', 'requestedGroupId', 'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'studentName', 'studentEmail', 'currentClassId', 'currentGroupId',
+          'requestedClassId', 'requestedGroupId', 'reason', 'status', 'adminNote', 'reviewedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidString(data.studentName, 1, 120)
+        && (!('studentEmail' in data) || isValidString(data.studentEmail, 0, 180))
+        && isValidClassId(data.currentClassId)
+        && isValidGroupId(data.currentGroupId)
+        && isValidClassId(data.requestedClassId)
+        && isValidGroupId(data.requestedGroupId)
+        && isValidString(data.reason, 3, 500)
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('adminNote' in data) || isValidString(data.adminNote, 0, 300))
+        && (!('reviewedBy' in data) || isValidString(data.reviewedBy, 0, 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1101,14 +1127,26 @@ service cloud.firestore {
             && existing().status == 'active'
             && incoming().status == 'active'
             && (!('accountRole' in incoming()) || incoming().accountRole in ['student', 'parent'] || incoming().accountRole == existing().accountRole)
+            && (
+              !('classLocked' in existing())
+              || existing().classLocked != true
+              || (
+                incoming().classLocked == true
+                && incoming().classId == existing().classId
+                && incoming().academicYear == existing().academicYear
+                && incoming().groupId == existing().groupId
+              )
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'fullName', 'phoneNumber', 'photoURL', 'collegeName', 'educationBoard',
-              'classId', 'academicYear', 'sessionYear', 'groupId', 'selectedSubjectIds',
+              'classId', 'academicYear', 'sessionYear', 'groupId', 'classLocked', 'selectedSubjectIds',
               'dailyTargetMinutes', 'lowDataMode', 'accountRole', 'referralCode', 'referredBy',
               'parentLinkCode', 'linkedStudentUid', 'updatedAt'
             ]))
           || (isPlatformAdmin()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'accountRole', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'accountRole', 'classId', 'academicYear', 'groupId', 'classLocked', 'selectedSubjectIds', 'updatedAt'
+            ]))
         );
       allow delete: if false;
     }
@@ -2008,6 +2046,28 @@ service cloud.firestore {
           'subQuestions', 'modelAnswer', 'explanation', 'grammarRule', 'writingTips', 'source', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(taskId) && (isQuestionManager() || isContentManager());
+    }
+
+    // Class Change Requests (Students submit when class is locked; Admin approves/rejects)
+    match /class_change_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn()
+        && (isPlatformAdmin() || resource == null || existing().userId == request.auth.uid);
+      allow list: if isPlatformAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && isSignedIn()
+        && isValidClassChangeRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isPlatformAdmin()
+        && isValidClassChangeRequest(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isPlatformAdmin();
     }
   }
 }

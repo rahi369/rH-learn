@@ -104,6 +104,7 @@ import {
   Bookmark,
   CertificateRecord,
   Chapter,
+  ClassChangeRequest,
   CommunityComment,
   CommunityGroupTag,
   CommunityPost,
@@ -5716,3 +5717,170 @@ export async function adminIssueCertificateRecord(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+// =============================================================================
+// Class Change Requests (Student One-Time Lock + Admin Approval)
+// =============================================================================
+
+function hydrateClassChangeRequestDoc(docSnap: { id: string; data: () => DocumentData | undefined }): ClassChangeRequest {
+  const d = docSnap.data() || {};
+  return {
+    id: docSnap.id,
+    userId: String(d.userId || ''),
+    studentName: String(d.studentName || ''),
+    studentEmail: String(d.studentEmail || ''),
+    currentClassId: (d.currentClassId || 'class-10') as AcademicClassId,
+    currentGroupId: (d.currentGroupId || 'science') as HscGroupId,
+    requestedClassId: (d.requestedClassId || 'class-10') as AcademicClassId,
+    requestedGroupId: (d.requestedGroupId || 'science') as HscGroupId,
+    reason: String(d.reason || ''),
+    status: (d.status === 'approved' || d.status === 'rejected' ? d.status : 'pending'),
+    adminNote: String(d.adminNote || ''),
+    reviewedBy: String(d.reviewedBy || ''),
+    createdAt: d.createdAt?.toDate ? d.createdAt.toDate().toISOString() : '',
+    updatedAt: d.updatedAt?.toDate ? d.updatedAt.toDate().toISOString() : '',
+  };
+}
+
+export async function submitClassChangeRequest(input: {
+  userId: string;
+  studentName: string;
+  studentEmail?: string;
+  currentClassId: AcademicClassId;
+  currentGroupId: HscGroupId;
+  requestedClassId: AcademicClassId;
+  requestedGroupId: HscGroupId;
+  reason: string;
+}): Promise<ClassChangeRequest> {
+  const path = 'class_change_requests';
+  try {
+    const cleanReason = input.reason.trim().slice(0, 500);
+    if (cleanReason.length < 3) {
+      throw new Error('কারণটি কমপক্ষে ৩ অক্ষরের লিখুন।');
+    }
+    const payload = {
+      userId: input.userId.trim(),
+      studentName: (input.studentName || 'Student').trim().slice(0, 120),
+      studentEmail: (input.studentEmail || '').trim().slice(0, 180),
+      currentClassId: input.currentClassId,
+      currentGroupId: input.currentGroupId,
+      requestedClassId: input.requestedClassId,
+      requestedGroupId: input.requestedGroupId,
+      reason: cleanReason,
+      status: 'pending' as const,
+      adminNote: '',
+      reviewedBy: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    const ref = await addDoc(collection(db, path), payload);
+    return {
+      id: ref.id,
+      userId: payload.userId,
+      studentName: payload.studentName,
+      studentEmail: payload.studentEmail,
+      currentClassId: payload.currentClassId,
+      currentGroupId: payload.currentGroupId,
+      requestedClassId: payload.requestedClassId,
+      requestedGroupId: payload.requestedGroupId,
+      reason: payload.reason,
+      status: 'pending',
+      adminNote: '',
+      reviewedBy: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('অক্ষরের')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchMyClassChangeRequests(userId: string): Promise<ClassChangeRequest[]> {
+  const path = 'class_change_requests';
+  try {
+    const q = query(collection(db, path), where('userId', '==', userId), limit(20));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => hydrateClassChangeRequestDoc({ id: d.id, data: () => d.data() }))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllClassChangeRequests(): Promise<ClassChangeRequest[]> {
+  const path = 'class_change_requests';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => hydrateClassChangeRequestDoc({ id: d.id, data: () => d.data() }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+const CLASS_ID_TO_YEAR_MAP: Record<AcademicClassId, AcademicYear> = {
+  'class-6': 'Class 6',
+  'class-7': 'Class 7',
+  'class-8': 'Class 8',
+  'class-9': 'Class 9',
+  'class-10': 'Class 10',
+  'hsc-1st': 'HSC 1st Year',
+  'hsc-2nd': 'HSC 2nd Year',
+};
+
+export async function reviewClassChangeRequest(params: {
+  request: ClassChangeRequest;
+  decision: 'approved' | 'rejected';
+  adminNote?: string;
+  actor: { uid: string; email: string };
+}): Promise<void> {
+  const { request, decision, actor } = params;
+  const cleanNote = (params.adminNote || '').trim().slice(0, 300);
+  const reqPath = `class_change_requests/${request.id}`;
+  try {
+    const batch = writeBatch(db);
+    const reqRef = doc(db, 'class_change_requests', request.id);
+    batch.update(reqRef, {
+      status: decision,
+      adminNote: cleanNote,
+      reviewedBy: actor.uid,
+      updatedAt: serverTimestamp(),
+    });
+    if (decision === 'approved') {
+      const userRef = doc(db, 'users', request.userId);
+      const nextYear = CLASS_ID_TO_YEAR_MAP[request.requestedClassId] || 'Class 10';
+      const nextGroup: HscGroupId =
+        request.requestedClassId === 'class-6' ||
+        request.requestedClassId === 'class-7' ||
+        request.requestedClassId === 'class-8'
+          ? 'general'
+          : request.requestedGroupId === 'general'
+          ? 'science'
+          : request.requestedGroupId;
+      batch.update(userRef, {
+        classId: request.requestedClassId,
+        academicYear: nextYear,
+        groupId: nextGroup,
+        classLocked: true,
+        selectedSubjectIds: [],
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    await logAdminAudit({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: decision === 'approved' ? 'APPROVE_CLASS_CHANGE' : 'REJECT_CLASS_CHANGE',
+      targetCollection: 'class_change_requests',
+      targetId: request.id,
+      summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} class change for ${request.studentName} (${request.currentClassId} → ${request.requestedClassId})`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, reqPath);
+  }
+}
+

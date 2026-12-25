@@ -60,6 +60,7 @@ export interface UserProfile {
   academicYear?: AcademicYear;
   sessionYear?: string;
   groupId?: HscGroupId;
+  classLocked?: boolean;
   selectedSubjectIds: string[];
   dailyTargetMinutes?: number;
   lowDataMode?: boolean;
@@ -69,6 +70,23 @@ export interface UserProfile {
   parentLinkCode?: string;
   linkedStudentUid?: string;
   status: 'active' | 'disabled';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClassChangeRequest {
+  id: string;
+  userId: string;
+  studentName: string;
+  studentEmail: string;
+  currentClassId: AcademicClassId;
+  currentGroupId: HscGroupId;
+  requestedClassId: AcademicClassId;
+  requestedGroupId: HscGroupId;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  reviewedBy?: string;
   createdAt: string;
   updatedAt: string;
 }

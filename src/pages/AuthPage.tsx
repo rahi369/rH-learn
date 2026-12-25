@@ -17,6 +17,24 @@ import { Footer } from '../components/Footer';
 import { useLanguage } from '../context/LanguageContext';
 import { isBootstrappedAdminEmail, useAuth } from '../context/AuthContext';
 import { auth } from '../lib/firebase';
+import { classIdToAcademicYear, isJuniorClass } from '../services/studyExtrasService';
+import { AcademicClassId, HscGroupId } from '../types';
+
+const SIGNUP_CLASSES: { id: AcademicClassId; bn: string; en: string }[] = [
+  { id: 'class-6', bn: '৬ষ্ঠ', en: '6' },
+  { id: 'class-7', bn: '৭ম', en: '7' },
+  { id: 'class-8', bn: '৮ম', en: '8' },
+  { id: 'class-9', bn: '৯ম', en: '9' },
+  { id: 'class-10', bn: '১০ম', en: '10' },
+  { id: 'hsc-1st', bn: 'ইন্টার ১ম', en: 'HSC 1st' },
+  { id: 'hsc-2nd', bn: 'ইন্টার ২য়', en: 'HSC 2nd' },
+];
+
+const SIGNUP_GROUPS: { id: Exclude<HscGroupId, 'general'>; bn: string; en: string }[] = [
+  { id: 'science', bn: 'বিজ্ঞান', en: 'Science' },
+  { id: 'humanities', bn: 'মানবিক', en: 'Humanities' },
+  { id: 'business-studies', bn: 'ব্যবসায়', en: 'Business' },
+];
 
 interface AuthPageProps {
   mode: 'login' | 'register';
@@ -45,6 +63,8 @@ export function AuthPage({ mode }: AuthPageProps) {
 
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset'>(mode);
   const [fullName, setFullName] = useState('');
+  const [selectedClassId, setSelectedClassId] = useState<AcademicClassId | ''>('');
+  const [selectedGroupId, setSelectedGroupId] = useState<Exclude<HscGroupId, 'general'> | ''>('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -198,9 +218,17 @@ export function AuthPage({ mode }: AuthPageProps) {
         );
         return;
       }
+      if (!selectedClassId) {
+        setErrorMessage(t('আগে শ্রেণি নির্বাচন করুন।', 'Select your class.'));
+        return;
+      }
+      if (!isJuniorClass(selectedClassId) && !selectedGroupId) {
+        setErrorMessage(t('আগে বিভাগ নির্বাচন করুন।', 'Select your group.'));
+        return;
+      }
       if (password !== confirmPassword) {
         setErrorMessage(
-          t('পাসওয়ার্ড এবং কনফার্ম পাসওয়ার্ড মেলেনি।', 'Password and Confirm Password do not match.')
+          t('পাসওয়ার্ড মেলেনি।', 'Passwords do not match.')
         );
         return;
       }
@@ -211,24 +239,24 @@ export function AuthPage({ mode }: AuthPageProps) {
       if (authMode === 'login') {
         await loginWithEmail(trimmedEmail, password, rememberSession);
         navigateAfterAuth(auth.currentUser?.email || trimmedEmail);
-      } else if (authMode === 'register') {
+      } else if (authMode === 'register' && selectedClassId) {
+        const finalGroup: HscGroupId = isJuniorClass(selectedClassId)
+          ? 'general'
+          : (selectedGroupId || 'science');
         const res = await registerWithEmail({
           fullName: fullName.trim(),
           email: trimmedEmail,
           password,
-          academicYear: 'Class 10',
-          groupId: 'science',
+          academicYear: classIdToAcademicYear(selectedClassId),
+          groupId: finalGroup,
           educationBoard: 'Dhaka',
           accountRole: 'student',
           referredBy: referredBy.trim().toUpperCase(),
         });
         setStatusMessage(
           res.verificationSent
-            ? t(
-                'অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে! ড্যাশবোর্ডে প্রবেশ করা হচ্ছে...',
-                'Account created! Redirecting to dashboard...'
-              )
-            : t('অ্যাকাউন্ট তৈরি সম্পন্ন হয়েছে! ড্যাশবোর্ডে প্রবেশ করা হচ্ছে...', 'Account created! Redirecting...')
+            ? t('অ্যাকাউন্ট তৈরি হয়েছে! প্রবেশ করা হচ্ছে...', 'Account created! Redirecting...')
+            : t('অ্যাকাউন্ট তৈরি হয়েছে!', 'Account created! Redirecting...')
         );
         navigateAfterAuth(trimmedEmail);
       } else {
@@ -412,16 +440,10 @@ export function AuthPage({ mode }: AuthPageProps) {
             </h1>
             <p className="text-sm text-[#1B2420]/70 dark:text-[#F2EFE9]/70">
               {authMode === 'login'
-                ? t(
-                    'আপনার RH Learn অ্যাকাউন্টে প্রবেশ করুন। লগইন করার পর প্রোফাইল থেকে যেকোনো সময় শ্রেণি পরিবর্তন করা যাবে।',
-                    'Sign in to your RH Learn workspace.'
-                  )
+                ? t('অ্যাকাউন্টে প্রবেশ করুন।', 'Sign in to continue.')
                 : authMode === 'register'
-                ? t(
-                    'নাম, ইমেইল ও পাসওয়ার্ড দিয়ে অথবা সরাসরি Google দিয়ে ৩০ সেকেন্ডে ফ্রি অ্যাকাউন্ট খুলুন।',
-                    'Create your free account in seconds with your name and email or Google.'
-                  )
-                : t('রিসেট লিংক পেতে আপনার নিবন্ধিত ইমেইল লিখুন।', 'Enter your registered email for a password reset link.')}
+                ? t('ফ্রি অ্যাকাউন্ট খুলুন। Google দিলে পরের ধাপে শ্রেণি বেছে নেবেন।', 'Create a free account. Pick your class right after.')
+                : t('রিসেট লিংক পেতে ইমেইল দিন।', 'Enter your email for a reset link.')}
             </p>
           </div>
 
@@ -492,24 +514,79 @@ export function AuthPage({ mode }: AuthPageProps) {
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {authMode === 'register' && (
-              <div>
-                <label
-                  htmlFor="fullName"
-                  className="block text-xs font-medium mb-1.5 text-[#1B2420]/80 dark:text-[#F2EFE9]/80"
-                >
-                  {t('পূর্ণ নাম *', 'Full Name *')}
-                </label>
-                <input
-                  id="fullName"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder={t('আপনার পূর্ণ নাম লিখুন', 'Enter your full name')}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#1B3B31]/15 dark:border-white/15 bg-[#F5F2EB] dark:bg-[#0C1411] text-sm min-h-[44px]"
-                />
-              </div>
+              <>
+                <div>
+                  <label
+                    htmlFor="fullName"
+                    className="block text-xs font-medium mb-1.5 text-[#1B2420]/80 dark:text-[#F2EFE9]/80"
+                  >
+                    {t('পূর্ণ নাম *', 'Full Name *')}
+                  </label>
+                  <input
+                    id="fullName"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder={t('আপনার নাম', 'Your name')}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#1B3B31]/15 dark:border-white/15 bg-[#F5F2EB] dark:bg-[#0C1411] text-sm min-h-[44px]"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-[#1B2420]/80 dark:text-[#F2EFE9]/80">
+                    {t('শ্রেণি *', 'Class *')}
+                  </p>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                    {SIGNUP_CLASSES.map((c) => {
+                      const active = selectedClassId === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedClassId(c.id);
+                            if (isJuniorClass(c.id)) setSelectedGroupId('');
+                          }}
+                          className={`py-2 px-2 rounded-lg text-[11px] font-semibold border transition-colors min-h-[36px] ${
+                            active
+                              ? 'bg-[#1B3B31] text-white border-[#1B3B31] dark:bg-[#D8B878] dark:text-[#0C1411] dark:border-[#D8B878]'
+                              : 'bg-[#F5F2EB] dark:bg-[#0C1411] border-[#1B3B31]/15 dark:border-white/15'
+                          }`}
+                        >
+                          {t(c.bn, c.en)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selectedClassId && !isJuniorClass(selectedClassId) && (
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                      {SIGNUP_GROUPS.map((g) => {
+                        const active = selectedGroupId === g.id;
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => setSelectedGroupId(g.id)}
+                            className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors min-h-[34px] ${
+                              active
+                                ? 'bg-[#1B3B31] text-white border-[#1B3B31] dark:bg-[#D8B878] dark:text-[#0C1411] dark:border-[#D8B878]'
+                                : 'bg-[#F5F2EB] dark:bg-[#0C1411] border-[#1B3B31]/15 dark:border-white/15'
+                            }`}
+                          >
+                            {t(g.bn, g.en)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="text-[11px] text-[#1B2420]/55 dark:text-[#F2EFE9]/55 inline-flex items-center gap-1">
+                    <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>{t('পরে বদলাতে অ্যাডমিনের অনুমোদন লাগবে।', 'Locked after signup; admin approves changes.')}</span>
+                  </p>
+                </div>
+              </>
             )}
 
             <div>

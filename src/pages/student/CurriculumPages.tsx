@@ -22,6 +22,7 @@ import { StudentLayout } from '../../components/StudentLayout';
 import { AskAiContextPayload, AskAiModal } from '../../components/AskAiModal';
 import { FormattedMathText } from '../../components/FormattedMathText';
 import { ReportIssueModal } from '../../components/ReportIssueModal';
+import { FocusedSubjectHeader, SubjectPickerGrid } from '../../components/SubjectPickerGrid';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -1352,259 +1353,137 @@ export function BoardQuestionsPage() {
     setBookmarkedBoardIds(nextIds);
   };
 
+  const focusedBoardSubject =
+    subjectFilter !== 'all' ? visibleSubjects.find((s) => s.id === subjectFilter) || null : null;
+  const boardCountBySubject = new Map<string, number>();
+  questions.forEach((q) => {
+    if (verifiedOnly && q.verificationStatus !== 'verified') return;
+    if (visibleSubjectIdSet.has(q.subjectId)) {
+      boardCountBySubject.set(q.subjectId, (boardCountBySubject.get(q.subjectId) || 0) + 1);
+    }
+  });
+
   return (
     <StudentLayout
-      title={t('১০ বছরের বোর্ড প্রশ্ন আর্কাইভ (২০১৫–২০২৪)', '10-Year Board Question Archive (2015–2024)')}
-      subtitle={t(
-        'আপনার শ্রেণি ও বিভাগ অনুযায়ী বিষয় নির্বাচন করে MCQ ও CQ বোর্ড প্রশ্ন আলাদাভাবে অনুশীলন করুন',
-        'Select a subject in your class & group, then switch cleanly between MCQ and CQ board questions'
-      )}
+      title={t('বোর্ড প্রশ্ন (২০১৫–২০২৪)', 'Board Questions')}
+      subtitle={t('বিষয় বেছে নিন → বোর্ড ও অধ্যায়', 'Pick subject → board & chapter')}
     >
-      <div className="space-y-5">
-        {profile && (
-          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs sm:text-sm">
-              <span className="text-[#202824]/65 dark:text-[#F2EFE9]/65 mr-1.5">
-                {t('শ্রেণি ও বিভাগ:', 'Class & Group:')}
-              </span>
-              <span className="font-semibold text-[#203A32] dark:text-[#D8B878]">
-                {profile.academicYear}
-                {isHscClass(lockedClassId)
-                  ? t(' · ১ম ও ২য় পত্র সম্মিলিত', ' · 1st & 2nd Paper Combined')
-                  : ''}
-                {!isJuniorClass(lockedClassId) ? ` · ${lockedGroupId}` : ''}
-              </span>
-            </div>
-            <Link
-              to="/profile"
-              className="text-xs font-semibold text-[#203A32] dark:text-[#D8B878] hover:underline"
-            >
-              {t('প্রোফাইল দেখুন', 'Profile Settings')}
-            </Link>
-          </div>
-        )}
+      <div className="space-y-4">
+        {!focusedBoardSubject ? (
+          <>
+            <SubjectPickerGrid
+              subjects={visibleSubjects}
+              showPaperToggle={isHscClass(activeClassFilter) || activeClassFilter === 'all'}
+              paperFilter={paperFilter}
+              onPaperFilterChange={(next) => {
+                setPaperFilter(next);
+                setSubjectFilter('all');
+              }}
+              countMap={boardCountBySubject}
+              countUnitBn="টি"
+              onSelect={(subId) => {
+                setSubjectFilter(subId);
+                setChapterFilter('all');
+              }}
+              title={t('কোন বিষয়ের বোর্ড প্রশ্ন দেখবে?', 'Choose a Subject')}
+            />
+            {isJuniorClass(activeClassFilter) && (
+              <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#203A32]/5 dark:bg-[#D8B878]/10 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span>{t('বোর্ড পরীক্ষা ৯ম–১২শ শ্রেণির জন্য।', 'Public board exams start at Class 9.')}</span>
+                <div className="flex gap-2">
+                  <Link to="/practice" className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] font-semibold">
+                    {t('MCQ', 'MCQ')}
+                  </Link>
+                  <Link to="/cq" className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 font-semibold">
+                    {t('CQ', 'CQ')}
+                  </Link>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <FocusedSubjectHeader
+              subject={focusedBoardSubject}
+              onBack={() => {
+                setSubjectFilter('all');
+                setChapterFilter('all');
+                setUnitFilter('all');
+              }}
+              rightSlot={
+                <>
+                  <Link
+                    to={practiceLinkParams ? `/practice?source=board&${practiceLinkParams}` : '/practice?source=board'}
+                    className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
+                  >
+                    {t('Board MCQ', 'Board MCQ')}
+                  </Link>
+                  <Link
+                    to={practiceLinkParams ? `/cq?source=board&${practiceLinkParams}` : '/cq?source=board'}
+                    className="px-3 py-1.5 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 bg-[#FFFFFF] dark:bg-[#17211D] text-xs font-semibold text-[#203A32] dark:text-[#D8B878]"
+                  >
+                    {t('Board CQ', 'Board CQ')}
+                  </Link>
+                </>
+              }
+            />
 
-        {isHscClass(activeClassFilter) && (
-          <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#203A32]/5 dark:bg-[#D8B878]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
-              <span className="font-bold text-[#203A32] dark:text-[#D8B878]">
-                {t('HSC ১০ বছরের বোর্ড কভারেজ (২০১৫–২০২৪)', 'HSC 10-Year Archive (2015–2024)')}
-              </span>
-              <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
-                {t(`${toBengaliDigits(visibleSubjects.length)}টি বই/পত্র`, `${visibleSubjects.length} books/papers`)}
-              </span>
-              <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#FFFFFF] dark:bg-[#17211D] border border-[#202824]/10 dark:border-white/10">
-                {t(`${toBengaliDigits(filtered.length)}টি বোর্ড প্রশ্ন`, `${filtered.length} board items`)}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                to={practiceLinkParams ? `/practice?source=board&${practiceLinkParams}` : '/practice?source=board'}
-                className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
-              >
-                {t('Board MCQ প্র্যাকটিস', 'Practice Board MCQs')}
-              </Link>
-              <Link
-                to={practiceLinkParams ? `/cq?source=board&${practiceLinkParams}` : '/cq?source=board'}
-                className="px-3 py-1.5 rounded-lg border border-[#203A32]/30 dark:border-[#D8B878]/40 bg-[#FFFFFF] dark:bg-[#17211D] text-xs font-semibold text-[#203A32] dark:text-[#D8B878]"
-              >
-                {t('Board CQ প্র্যাকটিস', 'Practice Board CQs')}
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {isJuniorClass(activeClassFilter) && (
-          <div className="rounded-xl border border-[#203A32]/20 dark:border-[#D8B878]/30 bg-[#203A32]/5 dark:bg-[#D8B878]/10 p-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm text-[#202824]/85 dark:text-[#F2EFE9]/85">
-              {t(
-                'বাংলাদেশ শিক্ষা বোর্ডের পাবলিক SSC ও HSC বোর্ড পরীক্ষা ৯ম–১২শ শ্রেণির জন্য। আপনার শ্রেণির (৬ষ্ঠ–৮ম) অধ্যায়ভিত্তিক MCQ ও CQ নিচের বাটন থেকে অনুশীলন করুন।',
-                'Public NCTB Board Exams begin at SSC (Class 9–10) and HSC (Class 11–12). Practice your Class 6–8 chapter MCQs and CQs below.'
-              )}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                to="/practice"
-                className="px-3 py-1.5 rounded-lg bg-[#203A32] text-white dark:bg-[#D8B878] dark:text-[#101714] text-xs font-semibold"
-              >
-                {t('MCQ অনুশীলন', 'Practice MCQs')}
-              </Link>
-              <Link
-                to="/cq"
-                className="px-3 py-1.5 rounded-lg border border-[#202824]/15 dark:border-white/15 text-xs font-semibold"
-              >
-                {t('CQ অনুশীলন', 'Practice CQs')}
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {/* Subject-First Picker Grid */}
-        {visibleSubjects.length > 0 && (
-          <div className="rounded-xl border border-[#202824]/10 dark:border-white/10 bg-[#FFFFFF] dark:bg-[#17211D] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
-                {t('১ম ধাপ: বিষয় নির্বাচন করুন', 'Step 1: Choose Subject')}
-              </p>
-              <span className="text-xs font-mono text-[#202824]/60 dark:text-[#F2EFE9]/60">
-                {t(`${visibleSubjects.length}টি বিষয়`, `${visibleSubjects.length} subjects`)}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setSubjectFilter('all')}
-                className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                  subjectFilter === 'all'
-                    ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
-                    : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/10 dark:border-white/10 hover:border-[#203A32]/40'
-                }`}
-              >
-                {t('আমার সব বিষয়', 'All My Subjects')}
-              </button>
-              {visibleSubjects.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setSubjectFilter(s.id)}
-                  className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors text-left ${
-                    subjectFilter === s.id
-                      ? 'bg-[#203A32] text-white border-[#203A32] dark:bg-[#D8B878] dark:text-[#101714] dark:border-[#D8B878]'
-                      : 'bg-[#F7F5F0] dark:bg-[#101714] border-[#202824]/10 dark:border-white/10 hover:border-[#203A32]/40'
-                  }`}
-                >
-                  {lang === 'bn' ? s.nameBn : s.nameEn}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className={`grid grid-cols-1 sm:grid-cols-2 ${profile ? 'lg:grid-cols-4' : 'lg:grid-cols-6'} gap-3`}>
-          {!profile && (
-            <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <select
-                value={classFilter}
-                onChange={(e) => {
-                  setClassFilter(e.target.value);
-                  setSubjectFilter('all');
-                }}
-                aria-label={t('শ্রেণি নির্বাচন', 'Class Level')}
+                value={boardFilter}
+                onChange={(e) => setBoardFilter(e.target.value)}
+                aria-label={t('বোর্ড', 'Board')}
                 className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
               >
-                <option value="all">{t('সকল বোর্ড শ্রেণি (SSC ও HSC)', 'All Board Classes (SSC & HSC)')}</option>
-                {ALL_CLASS_OPTIONS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {lang === 'bn' ? c.nameBn : c.nameEn}
-                  </option>
+                <option value="all">{t('সকল বোর্ড', 'All Boards')}</option>
+                {boards.map((b) => (
+                  <option key={b} value={b}>{b}</option>
                 ))}
               </select>
 
               <select
-                value={groupFilter}
-                onChange={(e) => {
-                  setGroupFilter(e.target.value);
-                  setSubjectFilter('all');
-                }}
-                aria-label={t('বিভাগ', 'Group')}
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                aria-label={t('সাল', 'Year')}
                 className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
               >
-                <option value="all">{t('সকল বিভাগ', 'All Groups')}</option>
-                <option value="general">{t('সাধারণ (৬ষ্ঠ–৮ম)', 'General (6–8)')}</option>
-                <option value="science">{t('বিজ্ঞান', 'Science')}</option>
-                <option value="humanities">{t('মানবিক', 'Humanities')}</option>
-                <option value="business-studies">{t('ব্যবসায় শিক্ষা', 'Business Studies')}</option>
+                <option value="all">{t('সব সাল', 'All Years')}</option>
+                {years.map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
               </select>
-            </>
-          )}
 
-          <select
-            value={paperFilter}
-            onChange={(e) => {
-              setPaperFilter(e.target.value as 'all' | '1st Paper' | '2nd Paper');
-              setSubjectFilter('all');
-            }}
-            aria-label={t('পত্র', 'Paper')}
-            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
-          >
-            <option value="all">{t('সকল পত্র (১ম/২য়/একক)', 'All Papers')}</option>
-            <option value="1st Paper">{t('১ম পত্র (1st Paper)', '1st Paper')}</option>
-            <option value="2nd Paper">{t('২য় পত্র (2nd Paper)', '2nd Paper')}</option>
-          </select>
+              <select
+                id="board-chapter-select"
+                value={chapterFilter}
+                onChange={(e) => setChapterFilter(e.target.value)}
+                aria-label={t('অধ্যায়', 'Chapter')}
+                className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
+              >
+                <option value="all">{t('সকল অধ্যায়', 'All Chapters')}</option>
+                {subjectChapters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.order}. {lang === 'bn' ? c.titleBn : c.titleEn}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <select
-            value={boardFilter}
-            onChange={(e) => setBoardFilter(e.target.value)}
-            aria-label={t('বোর্ড', 'Board')}
-            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
-          >
-            <option value="all">{t('সকল বোর্ড', 'All Boards')}</option>
-            {boards.map((b) => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </select>
-
-          <select
-            value={yearFilter}
-            onChange={(e) => setYearFilter(e.target.value)}
-            aria-label={t('সাল', 'Year')}
-            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
-          >
-            <option value="all">{t('সকল সাল (২০১৫–২০২৪)', 'All Years (2015–2024)')}</option>
-            {years.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-
-          <select
-            value={subjectFilter}
-            onChange={(e) => setSubjectFilter(e.target.value)}
-            aria-label={t('বিষয়', 'Subject')}
-            className="px-3 py-2.5 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm"
-          >
-            <option value="all">{t('আমার সব বিষয়', 'All My Subjects')}</option>
-            {visibleSubjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {lang === 'bn' ? s.nameBn : s.nameEn}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {subjectFilter !== 'all' && subjectChapters.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3">
-            <label htmlFor="board-chapter-select" className="text-xs font-semibold text-[#315B4D] dark:text-[#D8B878]">
-              {t('অধ্যায় অনুযায়ী ফিল্টার:', 'Filter by Chapter:')}
-            </label>
+        {subjectFilter !== 'all' && chapterUnits.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
             <select
-              id="board-chapter-select"
-              value={chapterFilter}
-              onChange={(e) => setChapterFilter(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm min-w-[220px]"
+              aria-label={t('ইউনিট / টপিক', 'Unit / Topic')}
+              value={unitFilter}
+              onChange={(e) => setUnitFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm min-w-[200px]"
             >
-              <option value="all">{t('সকল অধ্যায়', 'All Chapters')}</option>
-              {subjectChapters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.order}. {lang === 'bn' ? c.titleBn : c.titleEn}
+              <option value="all">{t('সকল ইউনিট', 'All Units')}</option>
+              {chapterUnits.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.unitLabel || `Unit ${u.order}`}: {lang === 'bn' ? u.titleBn : u.titleEn}
                 </option>
               ))}
             </select>
-
-            {chapterUnits.length > 0 && (
-              <select
-                aria-label={t('ইউনিট / টপিক', 'Unit / Topic')}
-                value={unitFilter}
-                onChange={(e) => setUnitFilter(e.target.value)}
-                className="px-3 py-2 rounded-lg border border-[#202824]/15 dark:border-white/15 bg-[#FFFFFF] dark:bg-[#17211D] text-sm min-w-[200px]"
-              >
-                <option value="all">{t('সকল ইউনিট', 'All Units')}</option>
-                {chapterUnits.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.unitLabel || `Unit ${u.order}`}: {lang === 'bn' ? u.titleBn : u.titleEn}
-                  </option>
-                ))}
-              </select>
-            )}
           </div>
         )}
 
@@ -1911,6 +1790,8 @@ export function BoardQuestionsPage() {
               </div>
             )}
           </div>
+        )}
+          </>
         )}
       </div>
       <AskAiModal payload={askAiPayload} onClose={() => setAskAiPayload(null)} />
