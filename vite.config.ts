@@ -29,7 +29,7 @@ export default defineConfig(() => {
           short_name: 'RH Learn',
           description:
             'RH Learn — Learn Today. Lead Tomorrow. Complete Class 6–12 Bangladesh NCTB Education Platform.',
-          theme_color: '#203A32',
+          theme_color: '#1B3B31',
           background_color: '#F7F5F0',
           display: 'standalone',
           orientation: 'portrait-primary',

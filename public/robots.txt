@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://rh-learn.n-edu.workers.dev/sitemap.xml
