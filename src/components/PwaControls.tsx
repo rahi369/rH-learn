@@ -42,6 +42,10 @@ export function OfflineIndicator() {
   );
 }
 
+// Official Android APK (GitHub Release v1.0.3). Update this URL on each release.
+export const APK_DOWNLOAD_URL =
+  'https://github.com/rahi369/rH-learn/releases/download/v1.0.3/RH-Learn-1.0.3.apk';
+
 export function PWAInstallButton({ compact = false, fullWidth = false }: { compact?: boolean; fullWidth?: boolean }) {
   const { t } = useLanguage();
   const { canPromptInstall, isIos, isAndroid, isInstalled, promptInstall } = usePWAInstall();
@@ -58,7 +62,20 @@ export function PWAInstallButton({ compact = false, fullWidth = false }: { compa
 
   useModalOverlayLock(showInstallGuide, () => setShowInstallGuide(false), { lockRoot: true });
 
-  if (isInstalled) return null;
+  // Inside the native Android app (Capacitor WebView) there is nothing to
+  // download — hide everywhere. The Capacitor runtime injects window.Capacitor,
+  // so no @capacitor/core import is needed on the website bundle.
+  const isNativeApp =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
+        ?.isNativePlatform?.()
+    );
+  if (isNativeApp) return null;
+  // iOS cannot install an APK; once the PWA is on the Home Screen, hide it.
+  // On Android/desktop the button downloads the real APK, so keep showing it
+  // even if the PWA was previously installed.
+  if (isIos && isInstalled) return null;
 
   const handleClick = async () => {
     if (canPromptInstall) {
@@ -171,6 +188,28 @@ export function PWAInstallButton({ compact = false, fullWidth = false }: { compa
         )
       : null;
 
+  const buttonClassName = compact
+    ? 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#D4AF63] text-[#0C1411] hover:bg-[#E2C27C] border border-[#1B3B31]/20 text-[11px] sm:text-xs font-bold shadow-sm transition-colors whitespace-nowrap shrink-0'
+    : `inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#D4AF63] text-[#0C1411] hover:bg-[#E2C27C] border border-[#1B3B31]/20 text-xs sm:text-sm font-bold shadow-sm transition-colors min-h-[42px] whitespace-nowrap shrink-0 ${
+        fullWidth ? 'w-full' : ''
+      }`;
+
+  // Android + desktop website: click downloads the official APK directly.
+  if (!isIos) {
+    return (
+      <a
+        href={APK_DOWNLOAD_URL}
+        download
+        title={t('RH Learn Android অ্যাপ (APK) ডাউনলোড করুন', 'Download the RH Learn Android app (APK)')}
+        aria-label={t('RH Learn Android অ্যাপ ডাউনলোড করুন', 'Download the RH Learn Android app')}
+        className={buttonClassName}
+      >
+        <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>{compact ? 'Download App' : t('Download App (Android APK)', 'Download App (Android APK)')}</span>
+      </a>
+    );
+  }
+
   return (
     <>
       <button
@@ -178,13 +217,7 @@ export function PWAInstallButton({ compact = false, fullWidth = false }: { compa
         onClick={() => void handleClick()}
         title={t('অ্যাপ ডাউনলোড করে হোম স্ক্রিনে আনুন', 'Download app to Home Screen')}
         aria-label={t('অ্যাপ ডাউনলোড করে হোম স্ক্রিনে আনুন', 'Download app to home screen')}
-        className={
-          compact
-            ? 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#D4AF63] text-[#0C1411] hover:bg-[#E2C27C] border border-[#1B3B31]/20 text-[11px] sm:text-xs font-bold shadow-sm transition-colors whitespace-nowrap shrink-0'
-            : `inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#D4AF63] text-[#0C1411] hover:bg-[#E2C27C] border border-[#1B3B31]/20 text-xs sm:text-sm font-bold shadow-sm transition-colors min-h-[42px] whitespace-nowrap shrink-0 ${
-                fullWidth ? 'w-full' : ''
-              }`
-        }
+        className={buttonClassName}
       >
         <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         <span>
