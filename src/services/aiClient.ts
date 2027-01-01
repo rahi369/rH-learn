@@ -1,3 +1,12 @@
+// The live site worker is assets-only static hosting, so /api/* there
+// returns SPA HTML. AI calls go to the dedicated AI worker
+// (worker/ai-worker.js, Cloudflare Workers AI) from web and app alike.
+const API_ORIGIN = 'https://rh-learn-ai.n-edu.workers.dev';
+
+export function resolveApiUrl(url: string): string {
+  return url.startsWith('/') ? `${API_ORIGIN}${url}` : url;
+}
+
 export async function postAiJson<T>(
   url: string,
   payload: unknown,
@@ -13,7 +22,7 @@ export async function postAiJson<T>(
       headers.Authorization = `Bearer ${authToken}`;
     }
 
-    const res = await fetch(url, {
+    const res = await fetch(resolveApiUrl(url), {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
@@ -72,7 +81,7 @@ export async function streamAiSse(
   let accumulated = '';
 
   try {
-    const res = await fetch(url, {
+    const res = await fetch(resolveApiUrl(url), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

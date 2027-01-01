@@ -22,7 +22,7 @@ import { StudentLayout } from '../../components/StudentLayout';
 import { FormattedMathText } from '../../components/FormattedMathText';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
-import { postAiJson, streamAiSse } from '../../services/aiClient';
+import { postAiJson, resolveApiUrl, streamAiSse } from '../../services/aiClient';
 import { HSC_LESSONS_PACK, HSC_RESOURCES_PACK, HSC_SUBJECTS_PACK } from '../../data/hscCurriculumPack';
 import { ALL_CLASS_OPTIONS, SCHOOL_SUBJECTS_PACK } from '../../data/schoolCurriculumPack';
 import {
@@ -129,7 +129,7 @@ export function AiAssistantPage() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/health')
+    fetch(resolveApiUrl('/api/health'))
       .then((res) => res.json())
       .then((data) => {
         if (active) setAiReady(Boolean(data?.aiReady));
